@@ -168,6 +168,21 @@ V repozitáři je workflow [`.github/workflows/deploy.yml`](../.github/workflows
 3. Push do `main` → aplikace poběží na `https://<user>.github.io/projectwocreator/`.
 4. Tuto adresu doplňte do Supabase (krok 4) a do secretu `APP_ORIGIN` (`https://<user>.github.io`).
 
+## Krok 11 — Nasazení na Vercel (alternativa ke GitHub Pages)
+
+V repozitáři je připravený [`vercel.json`](../vercel.json) (sestavení Vite, přesměrování všech adres na aplikaci, bezpečnostní hlavičky).
+
+1. <https://vercel.com/new> → **Import Git Repository** → vyberte `projectwocreator`.
+2. Framework se rozpozná sám (Vite). Nic dalšího neměňte.
+3. **Environment Variables** (volitelné): `VITE_AUTH_MODE=supabase`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+   Bez nich poběží demo režim (přihlášení jakub / karel / marek).
+4. **Deploy**. Každý další push na produkční větev se nasadí automaticky, ostatní větve dostanou náhledovou adresu.
+5. Adresu z Vercelu doplňte do Supabase (krok 4 — Site URL a Redirect URLs) a do secretu `APP_ORIGIN`.
+
+Rozdíl proti verzi na claude.ai: na Vercelu není Claude ze stránky ani sdílené úložiště stránky. Bez Supabase proto
+AI běží v lokálních šablonách a změna hesla platí jen v daném prohlížeči. Plnohodnotné AI, sdílená data týmu a účty
+dává ostrý režim se Supabase. Na Vercelu naopak funguje kamera, záznam obrazovky a Gemini klíč v prohlížeči.
+
 ## Bezpečnostní checklist před ostrým spuštěním
 
 - [ ] `VITE_AUTH_MODE=supabase` v produkčním buildu
