@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Otevřete <http://localhost:5173> → přihlášení jménem `admin` a výchozím heslem (změníte ho přes `VITE_DEMO_PASSWORD_HASH`).
+Otevřete <http://localhost:5173> → přihlášení jménem `jakub`, `karel` nebo `marek` a výchozím heslem týmu.
 Demo běží úplně bez backendu (data v prohlížeči, lokální AI engine).
 
 Vlastní demo heslo:
@@ -26,7 +26,7 @@ Vlastní demo heslo:
 npm run hash-password -- "MojeSilneHeslo123"
 ```
 
-Výsledný hash vložte do `.env.local` jako `VITE_DEMO_PASSWORD_HASH=…` (soubor vytvořte kopií `.env.example`).
+Výsledný hash vložte do `.env.local` k danému účtu, např. `VITE_DEMO_USERS=jakub:Jakub:<hash>;karel:Karel:<hash>;marek:Marek:<hash>` (soubor vytvořte kopií `.env.example`).
 
 ---
 

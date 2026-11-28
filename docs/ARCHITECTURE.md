@@ -47,7 +47,7 @@ Díky tomu jde aplikace nasadit stejně jako stávající CRM — na GitHub Page
 
 ### Demo / preview bypass
 - `VITE_AUTH_MODE=demo` (výchozí, nebo automaticky když chybí Supabase URL/klíč).
-- Heslo **není** v kódu ani v `.env` jako text — jen jeho SHA-256 (`VITE_DEMO_PASSWORD_HASH`, `npm run hash-password`).
+- Heslo **není** v kódu ani v `.env` jako text — jen jeho SHA-256 (`VITE_DEMO_USERS`, `npm run hash-password`). Účty: jakub, karel, marek (+ admin); jméno se porovnává bez ohledu na velikost písmen a diakritiku.
 - Session je podepsaná hashem hesla → změna hesla v `.env` zneplatní všechny demo session. Expirace 12 h.
 - ⚠️ Demo režim je **ochrana proti náhodnému přístupu, ne skutečná bezpečnost** — vše běží v prohlížeči.
   Data jsou v `localStorage` daného prohlížeče a AI engine je lokální (žádné API kredity nelze vyčerpat).

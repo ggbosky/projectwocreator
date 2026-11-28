@@ -323,7 +323,7 @@ function Team({ isAdmin, live }: { isAdmin: boolean; live: boolean }) {
     }
   };
 
-  const list: Member[] = live ? members : user ? [{ id: user.id, email: user.email, full_name: user.fullName, role: user.role }] : [];
+  const list: Member[] = live ? members : env.demo.users.map((u) => ({ id: `demo-${u.username}`, email: u.username, full_name: u.name, role: "admin" as TeamRole }));
 
   return (
     <Card
@@ -444,7 +444,7 @@ function AccountAndAppearance() {
           </div>
         ) : (
           <p className="rounded-xl bg-elevated/60 p-3 text-xs text-muted">
-            Demo heslo změníte příkazem <code>npm run hash-password -- "NoveHeslo"</code> a vložením hashe do <code>VITE_DEMO_PASSWORD_HASH</code>.
+            Hesla účtů se v demo režimu nastavují při sestavení: <code>npm run hash-password -- "NoveHeslo"</code> a hash vložit do <code>VITE_DEMO_USERS</code> (např. <code>jakub:Jakub:&lt;hash&gt;</code>).
           </p>
         )}
       </div>

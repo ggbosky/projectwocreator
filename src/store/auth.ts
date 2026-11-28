@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { env } from "@/lib/env";
+import { env, normalizeLogin } from "@/lib/env";
 import { safeStorage } from "@/lib/storage";
 import { getSupabase } from "@/lib/supabase";
 import type { AppUser, TeamRole } from "@/lib/types";
@@ -34,9 +34,13 @@ interface DemoSession {
 
 /** Signature binds the session to the configured password hash, so changing the
  * demo password in .env invalidates every existing demo session. */
-async function signDemo(email: string, exp: number) {
-  return sha256Hex(`${email}|${exp}|${env.demo.passwordHash}`);
+async function signDemo(username: string, exp: number) {
+  const u = env.demo.users.find((x) => x.username === username);
+  if (!u) return "";
+  return sha256Hex(`${username}|${exp}|${u.passwordHash}`);
 }
+
+const demoUser = (username: string, name: string): AppUser => ({ id: `demo-${username}`, email: username, fullName: name, role: "admin", mode: "demo" });
 
 async function readDemoSession(): Promise<DemoSession | null> {
   try {
@@ -44,7 +48,8 @@ async function readDemoSession(): Promise<DemoSession | null> {
     if (!raw) return null;
     const sess = JSON.parse(raw) as DemoSession;
     if (sess.exp < Date.now()) return null;
-    if (sess.sig !== (await signDemo(sess.email, sess.exp))) return null;
+    const sig = await signDemo(sess.email, sess.exp);
+    if (!sig || sess.sig !== sig) return null;
     return sess;
   } catch {
     return null;
@@ -106,7 +111,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         sess
           ? {
               status: "authenticated",
-              user: { id: "demo-admin", email: sess.email, fullName: sess.name, role: "admin", mode: "demo" },
+              user: demoUser(sess.email, sess.name),
             }
           : { status: "unauthenticated", user: null },
       );
@@ -153,18 +158,21 @@ export const useAuth = create<AuthState>((set, get) => ({
     assertNotLocked();
     if (env.authMode === "demo") {
       await sleep(450); // uniform delay, slows down brute force
-      const ok = email === env.demo.username && (await sha256Hex(password)) === env.demo.passwordHash;
+      const login = normalizeLogin(email);
+      const account = env.demo.users.find((u) => u.username === login);
+      const hash = await sha256Hex(password);
+      const ok = Boolean(account) && hash === account!.passwordHash;
       if (!ok) {
         registerFailure();
         throw new Error("Nesprávné jméno nebo heslo.");
       }
       safeStorage.remove(LOCK_KEY);
       const exp = Date.now() + SESSION_TTL_MS;
-      const sess: DemoSession = { email, name: env.demo.name, exp, sig: await signDemo(email, exp) };
+      const sess: DemoSession = { email: account!.username, name: account!.name, exp, sig: await signDemo(account!.username, exp) };
       safeStorage.set(DEMO_SESSION_KEY, JSON.stringify(sess));
       set({
         status: "authenticated",
-        user: { id: "demo-admin", email, fullName: env.demo.name, role: "admin", mode: "demo" },
+        user: demoUser(account!.username, account!.name),
       });
       return;
     }
@@ -192,7 +200,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     if (env.authMode === "demo") {
       await sleep(600);
       throw new Error(
-        "V demo režimu se heslo mění v souboru .env (VITE_DEMO_PASSWORD_HASH, viz `npm run hash-password`).",
+        "V demo režimu heslo obnoví správce aplikace (proměnná VITE_DEMO_USERS, viz `npm run hash-password`).",
       );
     }
     const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}reset-password`;
