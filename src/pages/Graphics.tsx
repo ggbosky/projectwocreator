@@ -187,7 +187,7 @@ function TemplateStudio({ initialMedia }: { initialMedia?: string }) {
   const aspectCls = fmt === "9:16" ? "aspect-[9/16] max-w-[320px]" : fmt === "4:5" ? "aspect-[4/5] max-w-[380px]" : fmt === "1:1" ? "aspect-square max-w-[420px]" : "aspect-video max-w-[560px]";
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[260px_minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[260px_minmax(0,1fr)_340px]">
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-1 xl:content-start">
         {(Object.keys(SCENE_META) as SceneType[]).map((t) => (
           <button
@@ -354,7 +354,7 @@ function AiIllustrations() {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
       <div className="card h-fit space-y-4 p-5">
         <Field label="Co má AI nakreslit">
           <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={5} placeholder="Např. mockup starého webu truhláře z roku 2014 na starém monitoru" />

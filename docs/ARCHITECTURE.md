@@ -129,3 +129,22 @@ if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) throw new Error("stale reque
 
 Pokud CRM běží na stejném Supabase projektu, lze místo webhooku číst přímo tabulku `content_items`
 (stejné RLS) nebo použít Supabase Realtime.
+
+## 6. Virální potenciál
+
+```
+video (prohlížeč) ──► měření v prohlížeči: pohyb/střihy (64×36 luma, ≤220 vzorků), hlasitost (OfflineAudioContext, RMS/s), 14 snímků
+                  └─► AI (první dostupná):
+                        1. Gemini s osobním klíčem v prohlížeči – video inline (≤14 MB) nebo přes Files API
+                        2. Edge Function viral-predict – Gemini s klíčem ve Vaultu (video z privátního bucketu, po analýze smazáno),
+                           jinak Claude se snímky
+                        3. Claude v claude.ai artifactu (`sample` s obrázky) – 14 snímků, zvuk jen naměřený
+                        4. bez AI – jen měření, jasně označeno
+                  └─► skóre = 0,78 × AI + 0,22 × měření · háček = 0,72 × AI + 0,28 × měření
+```
+
+3D mozek: `src/lib/viral/brain.ts` (Three.js). Kůra = FreeSurfer **fsaverage5** (nilearn), jednou Loop-dělená na 40 962 vrcholů/polokouli,
+uložená v `src/assets/mozek.bin` (hlavička 4×u32, pak plošky u16, pozice mm×100 i16, sulc×70 i8, curv×300 i8). Topologie se dopočítá
+v prohlížeči stejným pořadím hran. MNI → scéna: X = −x, Y = z, Z = y (pravotočivé, plošky se neotočí). Mozeček je procedurální (SDF,
+paprsek ze středu + bisekce, folia `sin(atan2(z+32, y+52)·32 + šum)`), kmen je LatheGeometry. Heatmapa: gaussovská centra 7 oblastí
+v MNI souřadnicích × aktivace × šumové „skvrny“. Historie posledních 15 testů je v localStorage (`pw-viral-history`), bez videa.

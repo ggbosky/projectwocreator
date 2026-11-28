@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { GeminiKeyCard } from "@/components/settings/GeminiKeyCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -38,6 +39,7 @@ import { useUi } from "@/store/ui";
 
 const INTEGRATIONS: { key: string; name: string; desc: string; icon: ReactNode; placeholder: string; docs: string }[] = [
   { key: "anthropic_api_key", name: "Anthropic Claude", desc: "Generování scénářů, postů a analýzy virálů.", icon: <Bot />, placeholder: "sk-ant-…", docs: "https://console.anthropic.com/settings/keys" },
+  { key: "gemini_api_key", name: "Google Gemini", desc: "Virální potenciál: AI video vidí i slyší (zpracování na serveru).", icon: <Bot />, placeholder: "AIza…", docs: "https://aistudio.google.com/apikey" },
   { key: "fal_key", name: "fal.ai", desc: "Generování AI videí (Veo, Kling, Hailuo, Seedance) a obrázků (FLUX, Imagen).", icon: <Clapperboard />, placeholder: "fal key id:secret", docs: "https://fal.ai/dashboard/keys" },
   { key: "replicate_token", name: "Replicate", desc: "Alternativní poskytovatel AI videí a obrázků.", icon: <Film />, placeholder: "r8_…", docs: "https://replicate.com/account/api-tokens" },
   { key: "apify_token", name: "Apify", desc: "Stahování dat z Instagramu a TikToku (Viral Radar).", icon: <RadioTower />, placeholder: "apify_api_…", docs: "https://console.apify.com/settings/integrations" },
@@ -62,6 +64,7 @@ export default function SettingsPage() {
       <PageHeader eyebrow="Nastavení" title="Klíče, tým" accent="a data" description="Správa přístupů a integrací. API klíče se nikdy neukládají do prohlížeče — žijí šifrovaně v Supabase Vault nebo v secrets Edge Functions." />
       <SecurityOverview />
       <div className="grid gap-6 xl:grid-cols-2">
+        <GeminiKeyCard />
         <ApiKeys isAdmin={isAdmin} live={live} />
         <CrmSettings isAdmin={isAdmin} live={live} />
         <Team isAdmin={isAdmin} live={live} />

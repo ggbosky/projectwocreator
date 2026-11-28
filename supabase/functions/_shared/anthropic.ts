@@ -11,7 +11,8 @@ export const CLAUDE_MODEL = Deno.env.get("CLAUDE_MODEL") ?? "claude-opus-5-5";
 export async function claudeJson<T>(opts: {
   apiKey: string;
   system: string;
-  user: string;
+  /** Plain text, or content blocks (e.g. images + text). */
+  user: string | unknown[];
   schema: Record<string, unknown>;
   effort?: "low" | "medium" | "high";
   maxTokens?: number;

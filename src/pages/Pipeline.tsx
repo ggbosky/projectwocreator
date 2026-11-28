@@ -13,6 +13,7 @@ import { format, parseISO } from "date-fns";
 import { cs } from "date-fns/locale";
 import { CalendarDays, Eraser, KanbanSquare, Plus, Send } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ContentCalendar } from "@/components/pipeline/Calendar";
 import { ContentCardBody } from "@/components/pipeline/ContentCard";
@@ -30,7 +31,13 @@ import { useData } from "@/store/data";
 
 export default function PipelinePage() {
   const { content, ready, moveContent, scheduleContent } = useData();
-  const [view, setView] = useState<"kanban" | "calendar">("kanban");
+  const [params, setParams] = useSearchParams();
+  const view: "kanban" | "calendar" = params.get("view") === "calendar" ? "calendar" : "kanban";
+  const setView = (v: "kanban" | "calendar") => {
+    if (v === "calendar") params.set("view", "calendar");
+    else params.delete("view");
+    setParams(params, { replace: true });
+  };
   const [month, setMonth] = useState(new Date());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ContentItem | null>(null);

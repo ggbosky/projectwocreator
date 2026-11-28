@@ -8,6 +8,7 @@ Inter + Instrument Serif, skleněné panely, světlý režim jedním klikem.
 
 | Sekce | Co umí |
 |---|---|
+| **Virální potenciál** | Nahrajete video → v prohlížeči se změří střih, pohyb a hlasitost, AI (Gemini video vidí i slyší, Claude dostane snímky) odhadne odezvu mozku diváka: **3D model skutečného mozku s fMRI heatmapou** (FreeSurfer fsaverage5), virální skóre, síla háčku, hold rate, 7 oblastí s cílovými zónami a tipy, křivka pozornosti synchronizovaná s videem, co vylepšit, úpravy střihu, lepší háčky, historie verzí. Je to odhad (AI + měření), ne skutečné fMRI. |
 | **Dashboard** | KPI pipeline, nejvirálnější posty v oboru, stav Brand Brain, plán na 14 dní |
 | **Trend Radar** | Živé hledání trendů (Claude + web search), kalendář příležitostí (Black Friday, Wrapped, Vánoce…), knihovna virálních formátů včetně „Tehdy vs. dnes (GTA V → GTA VI)“, žhavost × shoda se značkou, nápady pro Project Two jedním klikem do Studia nebo videa |
 | **Video Studio** | AI storyboard po záběrech (prompty pro Veo, Kling, Sora, Runway, Hailuo, Higgsfield, Midjourney), přímé generování klipů přes fal.ai / Replicate, nahrání vlastních klipů, sestřih s virálními titulky (karaoke, herní, minimal), přechody, progress bar, hudba a voiceover, **export hotového MP4/WebM** |

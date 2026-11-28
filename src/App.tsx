@@ -12,12 +12,12 @@ const DashboardPage = lazy(() => import("./pages/Dashboard"));
 const RadarPage = lazy(() => import("./pages/Radar"));
 const StudioPage = lazy(() => import("./pages/Studio"));
 const PipelinePage = lazy(() => import("./pages/Pipeline"));
-const BrandPage = lazy(() => import("./pages/Brand"));
+const StyleAiPage = lazy(() => import("./pages/StyleAi"));
+const ViralPage = lazy(() => import("./pages/Viral"));
 const TrendsPage = lazy(() => import("./pages/Trends"));
 const VideoPage = lazy(() => import("./pages/Video"));
 const GraphicsPage = lazy(() => import("./pages/Graphics"));
 const MediaPage = lazy(() => import("./pages/Media"));
-const SettingsPage = lazy(() => import("./pages/Settings"));
 
 export function App() {
   const init = useAuth((s) => s.init);
@@ -52,8 +52,9 @@ export function App() {
             <Route path="radar" element={<Suspense fallback={null}><RadarPage /></Suspense>} />
             <Route path="studio" element={<Suspense fallback={null}><StudioPage /></Suspense>} />
             <Route path="pipeline" element={<Suspense fallback={null}><PipelinePage /></Suspense>} />
-            <Route path="brand" element={<Suspense fallback={null}><BrandPage /></Suspense>} />
-            <Route path="settings" element={<Suspense fallback={null}><SettingsPage /></Suspense>} />
+            <Route path="brand" element={<Suspense fallback={null}><StyleAiPage /></Suspense>} />
+            <Route path="viral" element={<Suspense fallback={null}><ViralPage /></Suspense>} />
+            <Route path="settings" element={<Suspense fallback={null}><StyleAiPage /></Suspense>} />
           </Route>
         </Route>
         {/* Any unknown URL: authenticated → dashboard, otherwise ProtectedRoute sends to /login */}

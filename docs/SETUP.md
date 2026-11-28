@@ -114,7 +114,7 @@ npx supabase link --project-ref <project-ref>
 `<project-ref>` je část URL `https://<project-ref>.supabase.co`.
 
 ```bash
-npx supabase functions deploy ai-generate ai-analyze viral-radar crm-sync admin-users trend-scout ai-media
+npx supabase functions deploy ai-generate ai-analyze viral-radar crm-sync admin-users trend-scout ai-media viral-predict
 ```
 
 Všechny funkce vyžadují platný JWT přihlášeného člena týmu (`verify_jwt = true` + kontrola role v kódu).
@@ -127,6 +127,7 @@ Získejte klíče:
 |---|---|---|
 | Anthropic | generování obsahu + analýza | <https://console.anthropic.com/settings/keys> |
 | Apify | data z Instagramu a TikToku | <https://console.apify.com/settings/integrations> |
+| Google Gemini | Virální potenciál: AI video vidí i slyší (zdarma s limitem) | <https://aistudio.google.com/apikey> |
 | fal.ai | AI videa (Veo 3, Kling, Hailuo, Seedance, Wan) a obrázky (FLUX, Imagen) | <https://fal.ai/dashboard/keys> |
 | Replicate (volitelně) | alternativní AI videa a obrázky | <https://replicate.com/account/api-tokens> |
 | YouTube Data API v3 | vyhledávání Shorts | Google Cloud Console → APIs & Services → povolit „YouTube Data API v3“ → Credentials → API key |

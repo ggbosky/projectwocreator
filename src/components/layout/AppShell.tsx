@@ -1,139 +1,120 @@
-import * as DM from "@radix-ui/react-dropdown-menu";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ChevronsUpDown,
   KeyRound,
+  Lock,
   LogOut,
   Menu,
   Moon,
   Search,
-  ShieldAlert,
   Sun,
   X,
 } from "lucide-react";
 import { useEffect } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Wordmark } from "@/components/ui/logo";
 import { Tip } from "@/components/ui/misc";
-import { env } from "@/lib/env";
-import { cn, initials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/store/auth";
 import { useData } from "@/store/data";
 import { useUi } from "@/store/ui";
 import { CommandPalette } from "./CommandPalette";
-import { NAV } from "./nav";
+import { NAV_ITEMS, NAV_SECTIONS } from "./nav";
+import { useEngine } from "@/lib/ai/useEngine";
 
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const content = useData((s) => s.content);
-  const toShoot = content.filter((c) => c.status === "to_shoot").length;
+  const brand = useData((s) => s.brand);
+  const user = useAuth((s) => s.user);
+  const signOut = useAuth((s) => s.signOut);
+  const { engine } = useEngine();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const search = new URLSearchParams(location.search);
+  const concepts = content.filter((c) => c.status !== "published").length;
+  const styleName = brand.tone.length ? brand.tone[0] : "výchozí";
+  const aiName = engine === "edge" ? "Claude Opus 5.5" : engine === "claude" ? "Claude" : engine === "local" ? "vypnuto" : "…";
+
   return (
     <div className="flex h-full flex-col">
-      <div className="px-5 pb-4 pt-5">
+      <div className="px-5 pb-2 pt-4">
         <Wordmark />
       </div>
-      <nav className="flex-1 space-y-0.5 px-3">
-        <div className="label px-2 pb-2 pt-3">Workspace</div>
-        {NAV.map(({ to, label, icon: Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn(
-                "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
-                isActive ? "text-fg" : "text-muted hover:bg-elevated/70 hover:text-fg",
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && (
-                  <motion.span
-                    layoutId="nav-active"
-                    className="absolute inset-0 rounded-xl border border-border bg-elevated"
-                    transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
-                  />
-                )}
-                <Icon className={cn("relative z-10 size-4", isActive && "text-brand")} />
-                <span className="relative z-10 flex-1">{label}</span>
-                {to === "/pipeline" && toShoot > 0 && (
-                  <span className="relative z-10 rounded-md bg-brand/15 px-1.5 text-[10px] font-semibold text-brand">{toShoot}</span>
-                )}
-              </>
-            )}
-          </NavLink>
+      <nav className="no-scrollbar flex-1 overflow-y-auto px-3 pb-3">
+        {NAV_SECTIONS.map((section) => (
+          <div key={section.title} className="mt-1.5 first:mt-0">
+            <div className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-[0.14em] text-subtle">{section.title}</div>
+            <div className="space-y-0.5">
+              {section.items.map((item) => {
+                const active = item.match(location.pathname, search);
+                const Icon = item.icon;
+                const count = item.count === "concepts" ? concepts : 0;
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.to}
+                    onClick={onNavigate}
+                    className={cn(
+                      "group relative flex items-center gap-3 rounded-xl px-3 py-[6px] transition-colors",
+                      active ? "text-fg" : "text-fg/85 hover:bg-elevated/70",
+                    )}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="nav-active"
+                        className="absolute inset-0 rounded-xl border border-brand/25 bg-brand/[0.13]"
+                        transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
+                      />
+                    )}
+                    <Icon className={cn("relative z-10 size-[18px] shrink-0", active ? "text-brand" : "text-muted group-hover:text-fg")} strokeWidth={1.8} />
+                    <span className="relative z-10 min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-semibold leading-tight">{item.label}</span>
+                      <span className="block truncate text-[11.5px] leading-tight text-subtle">{item.sub}</span>
+                    </span>
+                    {count > 0 && <span className="relative z-10 rounded-md bg-elevated px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted">{count}</span>}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
         ))}
       </nav>
-      {env.authMode === "demo" && (
-        <div className="mx-3 mb-3 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
-          <div className="flex items-center gap-1.5 font-semibold">
-            <ShieldAlert className="size-3.5" /> Demo režim
-          </div>
-          <p className="mt-1 text-warning/80">Data jsou jen v tomto prohlížeči. Pro ostrý provoz připojte Supabase.</p>
-        </div>
-      )}
-      <UserMenu />
+      <div className="space-y-1.5 border-t border-border/70 px-3 py-2.5">
+        <Pill dot="bg-warning" tone="border-warning/50 text-warning" onClick={() => (navigate("/brand"), onNavigate?.())} title="Tón komunikace z Brand Brain">
+          Styl: {styleName}
+        </Pill>
+        <Pill dot={engine === "local" ? "bg-subtle" : "bg-success"} tone={engine === "local" ? "border-border text-muted" : "border-success/50 text-success"} onClick={() => (navigate("/settings"), onNavigate?.())} title="Která AI právě běží">
+          AI: {aiName}
+        </Pill>
+        <Pill
+          icon={<Lock className="size-3" />}
+          tone="border-border text-muted hover:text-fg"
+          title={user ? `Odhlásit ${user.email}` : "Odhlásit"}
+          onClick={async () => {
+            await signOut();
+            toast.success("Byli jste odhlášeni");
+            navigate("/login", { replace: true });
+          }}
+        >
+          Odhlásit
+        </Pill>
+      </div>
     </div>
   );
 }
 
-function UserMenu() {
-  const user = useAuth((s) => s.user);
-  const signOut = useAuth((s) => s.signOut);
-  const { theme, toggleTheme } = useUi();
-  const navigate = useNavigate();
-  if (!user) return null;
+function Pill({ children, dot, icon, tone, onClick, title }: { children: React.ReactNode; dot?: string; icon?: React.ReactNode; tone: string; onClick: () => void; title?: string }) {
   return (
-    <DM.Root>
-      <DM.Trigger className="m-3 flex items-center gap-3 rounded-xl border border-border bg-elevated/50 p-2.5 text-left transition-colors hover:bg-elevated">
-        <div className="grid size-9 place-items-center rounded-lg bg-gradient-to-br from-brand to-rose-500 text-sm font-bold text-black">
-          {initials(user.fullName)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{user.fullName}</div>
-          <div className="truncate text-xs text-subtle">
-            {user.email} · {user.role}
-          </div>
-        </div>
-        <ChevronsUpDown className="size-4 text-subtle" />
-      </DM.Trigger>
-      <DM.Portal>
-        <DM.Content
-          side="top"
-          align="start"
-          sideOffset={8}
-          className="z-50 w-60 rounded-xl border border-border bg-surface p-1.5 shadow-2xl"
-        >
-          <DM.Item
-            onSelect={() => navigate("/settings")}
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-elevated"
-          >
-            <KeyRound className="size-4 text-subtle" /> API klíče & integrace
-          </DM.Item>
-          <DM.Item
-            onSelect={toggleTheme}
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-elevated"
-          >
-            {theme === "dark" ? <Sun className="size-4 text-subtle" /> : <Moon className="size-4 text-subtle" />}
-            {theme === "dark" ? "Světlý režim" : "Tmavý režim"}
-          </DM.Item>
-          <DM.Separator className="my-1 h-px bg-border" />
-          <DM.Item
-            onSelect={async () => {
-              await signOut();
-              toast.success("Byli jste odhlášeni");
-              navigate("/login", { replace: true });
-            }}
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-danger outline-none data-[highlighted]:bg-danger/10"
-          >
-            <LogOut className="size-4" /> Odhlásit se
-          </DM.Item>
-        </DM.Content>
-      </DM.Portal>
-    </DM.Root>
+    <button
+      onClick={onClick}
+      title={title}
+      className={cn("flex w-full items-center gap-2 rounded-full border px-3 py-1.5 text-left font-mono text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors hover:bg-elevated/60", tone)}
+    >
+      {dot && <span className={cn("size-1.5 shrink-0 rounded-full", dot)} />}
+      {icon}
+      <span className="truncate">{children}</span>
+    </button>
   );
 }
 
@@ -144,7 +125,7 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const error = useData((s) => s.error);
-  const current = NAV.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)));
+  const current = NAV_ITEMS.find((n) => n.match(location.pathname, new URLSearchParams(location.search)));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

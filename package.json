@@ -29,12 +29,14 @@
     "react-router-dom": "^6.30.6",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.1",
+    "three": "^0.170.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
+    "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.7.0",
     "postcss": "^8.5.33",

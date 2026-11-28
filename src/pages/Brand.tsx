@@ -54,7 +54,7 @@ export default function BrandPage() {
         description="Všechno, co AI potřebuje vědět o Project Two: čím se živíme, pro koho, jak mluvíme a co nám funguje. Čím přesnější, tím lepší výstupy."
       />
 
-      <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav className="flex gap-1 overflow-x-auto lg:flex-col">
           {STEPS.map((s, i) => (
             <button

@@ -7,9 +7,11 @@
 export interface SampleFn {
   (input: string | { role: "user" | "assistant"; content: string }[], opts?: SampleOpts): Promise<{ text: string; truncated: boolean }>;
   json<T = unknown>(input: string, opts?: SampleOpts): Promise<T>;
+  limits(): Promise<{ images?: { maxCount: number; maxBytes: number; mediaTypes: string[] } }>;
 }
 export interface SampleOpts {
   onText?: (u: { text: string; delta: string }) => void;
+  images?: Blob[];
   signal?: AbortSignal;
   modelTier?: "quick" | "default" | "complex";
   cache?: boolean;

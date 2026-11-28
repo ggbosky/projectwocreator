@@ -63,6 +63,15 @@ export default function StudioPage() {
 
   const initialFormat = (params.get("format") as ContentFormat) || reference?.format || "reel";
   const [format, setFormat] = useState<ContentFormat>(FORMATS.some((f) => f.value === initialFormat) ? initialFormat : "reel");
+  // Sidebar items (Nový post / Carousel) switch the format through the URL.
+  const urlFormat = params.get("format") as ContentFormat | null;
+  useEffect(() => {
+    if (urlFormat && FORMATS.some((f) => f.value === urlFormat)) {
+      setFormat(urlFormat);
+      setPlatform(FORMATS.find((f) => f.value === urlFormat)!.platform);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlFormat]);
   const [platform, setPlatform] = useState<Platform>(reference?.platform === "linkedin" ? "linkedin" : FORMATS.find((f) => f.value === format)!.platform);
   const [topic, setTopic] = useState("");
   const [goal, setGoal] = useState<GenerateRequest["goal"]>("leads");
@@ -192,7 +201,7 @@ export default function StudioPage() {
         actions={<Badge tone={engine === "local" ? "warning" : "success"}>AI: {aiEngineLabel}</Badge>}
       />
 
-      <div className="grid gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
         {/* Config */}
         <div className="card h-fit space-y-5 p-5 xl:sticky xl:top-20">
           {/* Reference */}

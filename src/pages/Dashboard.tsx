@@ -5,6 +5,7 @@ import { TrendingUp, ArrowRight, Bookmark, Brain, CalendarDays, Clapperboard, Fl
 import { useMemo, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PlatformIcon } from "@/components/radar/PlatformIcon";
+import { ViralDashboardCard } from "@/components/viral/ViralDashboardCard";
 import { TagBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ViralScore } from "@/components/ui/misc";
@@ -75,6 +76,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <ViralDashboardCard />
+
       {/* KPI tiles */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi loading={!ready} icon={<Lightbulb />} label="Nápady & vygenerováno" value={stats.ideas} to="/pipeline" />
@@ -83,7 +86,7 @@ export default function DashboardPage() {
         <Kpi loading={!ready} icon={<Bookmark />} label="Swipe File" value={stats.swipe} to="/radar?tab=swipe" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* Trending */}
         <section className="card p-5">
           <div className="mb-4 flex items-center justify-between">
