@@ -7,7 +7,7 @@ const body = html.match(/<body>([\s\S]*?)<\/body>/i)[1];
 const keep = head
   .replace(/<meta charset[^>]*>/i, "")
   .replace(/<meta name="viewport"[^>]*>/i, "")
-  .replace(/<link rel="icon"[^>]*>/i, "")
+  .replace(/<link rel="(icon|apple-touch-icon|manifest)"[^>]*>/gi, "")
   .replace(/<title>[\s\S]*?<\/title>/i, "");
 const out = `<title>Creator Studio</title>\n<script>document.documentElement.classList.add("dark");</script>\n${keep}\n<style>html,body{min-height:100%}</style>\n${body}`;
 writeFileSync("dist-artifact/creator-studio.html", out);

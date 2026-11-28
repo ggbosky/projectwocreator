@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { ChangePasswordForm } from "@/components/account/ChangePasswordForm";
 import { GeminiKeyCard } from "@/components/settings/GeminiKeyCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,6 @@ function SecurityOverview() {
     { ok: true, label: "Žádná veřejná registrace", fallback: "" },
     { ok: true, label: "Ochrana všech rout + přesměrování na login", fallback: "" },
     { ok: live, label: "API klíče jen na serveru (Vault / Edge secrets)", fallback: "Lokální AI engine bez klíčů" },
-    { ok: !env.demo.usesDefaultPassword || live, label: "Vlastní heslo nastaveno", fallback: "Používáte výchozí demo heslo!" },
   ];
   return (
     <div className={`card flex flex-col gap-4 p-5 md:flex-row md:items-center ${live ? "border-success/30" : "border-warning/30"}`}>
@@ -401,10 +401,7 @@ function Team({ isAdmin, live }: { isAdmin: boolean; live: boolean }) {
 
 function AccountAndAppearance() {
   const user = useAuth((s) => s.user);
-  const updatePassword = useAuth((s) => s.updatePassword);
   const { theme, toggleTheme } = useUi();
-  const [pw, setPw] = useState("");
-  const [busy, setBusy] = useState(false);
 
   return (
     <Card icon={<Palette />} title="Účet a vzhled">
@@ -417,36 +414,12 @@ function AccountAndAppearance() {
         </div>
         <div className="text-sm">
           <div className="label mb-1">Přihlášen jako</div>
-          {user?.email} · <Badge tone="brand">{user?.role}</Badge>
+          {user?.fullName} ({user?.email}) · <Badge tone="brand">{user?.role}</Badge>
         </div>
-        {user?.mode === "supabase" ? (
-          <div className="flex gap-2">
-            <Input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Nové heslo (min. 10 znaků)" />
-            <Button
-              variant="outline"
-              loading={busy}
-              disabled={pw.length < 10}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await updatePassword(pw);
-                  setPw("");
-                  toast.success("Heslo změněno");
-                } catch (e) {
-                  toast.error((e as Error).message);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              Změnit
-            </Button>
-          </div>
-        ) : (
-          <p className="rounded-xl bg-elevated/60 p-3 text-xs text-muted">
-            Hesla účtů se v demo režimu nastavují při sestavení: <code>npm run hash-password -- "NoveHeslo"</code> a hash vložit do <code>VITE_DEMO_USERS</code> (např. <code>jakub:Jakub:&lt;hash&gt;</code>).
-          </p>
-        )}
+        <div>
+          <div className="label mb-2">Změna hesla</div>
+          <ChangePasswordForm />
+        </div>
       </div>
     </Card>
   );

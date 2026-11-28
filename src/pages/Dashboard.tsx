@@ -6,6 +6,7 @@ import { useMemo, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PlatformIcon } from "@/components/radar/PlatformIcon";
 import { ViralDashboardCard } from "@/components/viral/ViralDashboardCard";
+import { DefaultPasswordBanner } from "@/components/account/DefaultPasswordBanner";
 import { TagBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ViralScore } from "@/components/ui/misc";
@@ -76,6 +77,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <DefaultPasswordBanner />
       <ViralDashboardCard />
 
       {/* KPI tiles */}

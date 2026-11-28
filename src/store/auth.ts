@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { env, normalizeLogin } from "@/lib/env";
+import { getStoredPassword, storePassword, validateNewPassword, verifyStored } from "@/lib/passwords";
 import { safeStorage } from "@/lib/storage";
 import { getSupabase } from "@/lib/supabase";
 import type { AppUser, TeamRole } from "@/lib/types";
@@ -17,6 +18,8 @@ interface AuthState {
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
+  /** Demo mode: verify the current password and store a new one. */
+  changePassword: (current: string, next: string) => Promise<"shared" | "browser" | "supabase">;
 }
 
 const DEMO_SESSION_KEY = "pw-demo-session";
@@ -34,10 +37,18 @@ interface DemoSession {
 
 /** Signature binds the session to the configured password hash, so changing the
  * demo password in .env invalidates every existing demo session. */
-async function signDemo(username: string, exp: number) {
+/** Fingerprint of the account's current credential — changes when the password changes. */
+async function credential(username: string) {
   const u = env.demo.users.find((x) => x.username === username);
   if (!u) return "";
-  return sha256Hex(`${username}|${exp}|${u.passwordHash}`);
+  const stored = await getStoredPassword(username);
+  return stored ? stored.hash : u.passwordHash;
+}
+
+async function signDemo(username: string, exp: number) {
+  const c = await credential(username);
+  if (!c) return "";
+  return sha256Hex(`${username}|${exp}|${c}`);
 }
 
 const demoUser = (username: string, name: string): AppUser => ({ id: `demo-${username}`, email: username, fullName: name, role: "admin", mode: "demo" });
@@ -160,8 +171,11 @@ export const useAuth = create<AuthState>((set, get) => ({
       await sleep(450); // uniform delay, slows down brute force
       const login = normalizeLogin(email);
       const account = env.demo.users.find((u) => u.username === login);
-      const hash = await sha256Hex(password);
-      const ok = Boolean(account) && hash === account!.passwordHash;
+      let ok = false;
+      if (account) {
+        const stored = await getStoredPassword(account.username);
+        ok = stored ? await verifyStored(stored, password) : (await sha256Hex(password)) === account.passwordHash;
+      }
       if (!ok) {
         registerFailure();
         throw new Error("Nesprávné jméno nebo heslo.");
@@ -206,6 +220,28 @@ export const useAuth = create<AuthState>((set, get) => ({
     const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}reset-password`;
     const { error } = await getSupabase()!.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo });
     if (error) throw new Error(error.message);
+  },
+
+  changePassword: async (current, next) => {
+    const user = get().user;
+    if (!user) throw new Error("Nejste přihlášeni.");
+    if (env.authMode !== "demo") {
+      await get().updatePassword(next);
+      return "supabase";
+    }
+    const problem = validateNewPassword(next);
+    if (problem) throw new Error(problem);
+    const account = env.demo.users.find((u) => u.username === user.email);
+    if (!account) throw new Error("Účet nebyl nalezen.");
+    const stored = await getStoredPassword(account.username);
+    const ok = stored ? await verifyStored(stored, current) : (await sha256Hex(current)) === account.passwordHash;
+    if (!ok) throw new Error("Současné heslo nesouhlasí.");
+    if (current === next) throw new Error("Nové heslo musí být jiné než současné.");
+    const where = await storePassword(account.username, next);
+    // Re-sign this session with the new credential (other devices get logged out).
+    const exp = Date.now() + SESSION_TTL_MS;
+    safeStorage.set(DEMO_SESSION_KEY, JSON.stringify({ email: account.username, name: account.name, exp, sig: await signDemo(account.username, exp) }));
+    return where;
   },
 
   updatePassword: async (password) => {
