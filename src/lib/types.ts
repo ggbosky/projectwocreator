@@ -112,6 +112,25 @@ export interface Hook {
   onScreen: string;
   spoken: string;
   pattern: string;
+  /** Marked as one of the 3 to test first. */
+  recommended?: boolean;
+  why?: string;
+}
+
+/** One ask per piece (cta-writer): reason line → ask → optional comment keyword. */
+export interface CtaPlan {
+  reason: string;
+  ask: string;
+  onScreen: string;
+  keyword?: string;
+  delivery: string;
+  placement: string;
+}
+
+export interface HashtagTiers {
+  broad: string[];
+  mid: string[];
+  niche: string[];
 }
 
 export interface ScriptBeat {
@@ -144,6 +163,12 @@ export interface GeneratedContent {
   slides: Slide[];
   caption: string;
   hashtags: string[];
+  /** 10 hooks from 7 proven angles (viral-hook-writer). `hooks` keeps the top 3. */
+  hookBank?: Hook[];
+  cta?: CtaPlan;
+  firstComment?: string;
+  altText?: string;
+  hashtagTiers?: HashtagTiers;
   meta: { engine: "local" | "claude"; generatedAt: string; referenceId?: string; topic: string; goal: string };
 }
 
@@ -170,6 +195,8 @@ export interface AppUser {
   fullName: string;
   role: TeamRole;
   mode: "demo" | "supabase";
+  /** Signed in with the initial password — must set their own before using the app. */
+  mustChangePassword?: boolean;
 }
 
 export interface GenerateRequest {
@@ -224,8 +251,15 @@ export interface Trend {
 /* -------------------------------- Video -------------------------------- */
 
 export type VideoStyle = "ugc" | "cinematic" | "meme_edit" | "game" | "retro_vhs" | "product_3d" | "kinetic_text";
-export type CaptionStyle = "bold" | "karaoke" | "minimal" | "game";
-export type Transition = "cut" | "flash" | "zoom" | "whip";
+export type CaptionStyle = "box" | "pop" | "bold" | "karaoke" | "minimal" | "game";
+export type Transition = "cut" | "flash" | "zoom" | "whip" | "fade" | "slide";
+
+/** Word timing relative to the start of the shot (seconds). */
+export interface WordTiming {
+  w: string;
+  start: number;
+  end: number;
+}
 export type ShotStatus = "draft" | "generating" | "ready" | "failed";
 
 /* ------------------------------ Media & scenes ----------------------------- */
@@ -249,7 +283,7 @@ export interface MediaItem {
 }
 
 /** Animated graphic templates — rendered as images, carousel slides or video scenes. */
-export type SceneType = "phone" | "browser" | "notifications" | "counter" | "compare" | "checklist" | "quote" | "meme" | "headline";
+export type SceneType = "phone" | "browser" | "notifications" | "counter" | "compare" | "checklist" | "quote" | "meme" | "headline" | "comment_cta";
 
 export interface SceneParams {
   type: SceneType;
@@ -282,10 +316,25 @@ export interface Shot {
   status: ShotStatus;
   videoUrl?: string;
   imageUrl?: string;
+  /** Per-shot voice clip (TTS, recording or a slice of the whole voiceover). */
+  voiceUrl?: string;
+  voiceDuration?: number;
+  /** Offset into `voiceUrl` when the clip is a slice of one long file. */
+  voiceOffset?: number;
+  words?: WordTiming[];
   provider?: string;
   model?: string;
   jobId?: string;
   error?: string;
+}
+
+export interface VoiceSettings {
+  provider: "elevenlabs" | "recording" | "upload";
+  voiceId: string;
+  voiceName: string;
+  speed: number; // 0.7–1.2
+  stability: number; // 0–1
+  style: number; // 0–1
 }
 
 export interface VideoProject {
@@ -299,7 +348,10 @@ export interface VideoProject {
   hookText: string;
   music: { mood: string; bpm: number; hint: string };
   musicUrl?: string;
+  /** Legacy: one voiceover file for the whole video (no per-shot sync). */
   voiceoverUrl?: string;
+  voice?: VoiceSettings;
+  musicVolume?: number;
   shots: Shot[];
   cta: string;
   createdAt: string;
@@ -322,4 +374,27 @@ export interface RadarSearchRequest {
   platforms: Platform[];
   language: "cs" | "en" | "any";
   minViews: number;
+}
+
+/* ------------------------------ Growth tools ------------------------------ */
+
+export interface CommentRule {
+  id: string;
+  keywords: string[];
+  reply: string;
+  dm: string;
+  mediaId?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface Lead {
+  id: string;
+  username: string;
+  comment: string;
+  keyword: string;
+  ruleId?: string;
+  source: "manual" | "instagram";
+  status: "new" | "replied" | "dm_sent" | "done";
+  createdAt: string;
 }

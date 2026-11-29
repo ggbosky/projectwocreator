@@ -47,7 +47,12 @@ Díky tomu jde aplikace nasadit stejně jako stávající CRM — na GitHub Page
 
 ### Demo / preview bypass
 - `VITE_AUTH_MODE=demo` (výchozí, nebo automaticky když chybí Supabase URL/klíč).
-- Heslo **není** v kódu ani v `.env` jako text — jen jeho SHA-256 (`VITE_DEMO_USERS`, `npm run hash-password`). Účty: jakub, karel, marek (+ admin); jméno se porovnává bez ohledu na velikost písmen a diakritiku.
+- Přístup mají **jen dva účty: karel a marek**. Jiné jméno se nepřihlásí (stejná chybová hláška, stejná doba odezvy → nejde zjistit, které účty existují).
+- Heslo **není** v kódu ani v `.env` jako text — jen PBKDF2-SHA256 (150 000 iterací, sůl na účet; `VITE_DEMO_USERS`, `npm run hash-password`).
+- Výchozí heslo platí jen pro první přihlášení: aplikace pak vynutí vlastní heslo (min. 10 znaků, písmena + číslice, ne slabá/se jménem). Uloží se do sdílené databáze artefaktu, takže platí na všech zařízeních a změna odhlásí ostatní relace.
+- 5 chybných pokusů → účet zamčen na 15 min (pak 30, 60 … max. 24 h), počítáno sdíleně pro všechna zařízení.
+- Relace: max. 8 h, odhlášení po 30 min nečinnosti. Každý pokus o přihlášení se zapisuje (Nastavení → Poslední přihlášení).
+- Nejsilnější kontrola je stále sdílení artefaktu na claude.ai — sdílejte jen s Karlem a Markem. Serverovou úroveň dává Supabase režim.
 - Session je podepsaná hashem hesla → změna hesla v `.env` zneplatní všechny demo session. Expirace 12 h.
 - ⚠️ Demo režim je **ochrana proti náhodnému přístupu, ne skutečná bezpečnost** — vše běží v prohlížeči.
   Data jsou v `localStorage` daného prohlížeče a AI engine je lokální (žádné API kredity nelze vyčerpat).

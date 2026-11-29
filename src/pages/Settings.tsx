@@ -23,6 +23,7 @@ import {
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ChangePasswordForm } from "@/components/account/ChangePasswordForm";
+import { LoginHistory } from "@/components/account/LoginHistory";
 import { GeminiKeyCard } from "@/components/settings/GeminiKeyCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -420,6 +421,7 @@ function AccountAndAppearance() {
           <div className="label mb-2">Změna hesla</div>
           <ChangePasswordForm />
         </div>
+        {user?.mode === "demo" && <LoginHistory />}
       </div>
     </Card>
   );

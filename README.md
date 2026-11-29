@@ -30,7 +30,7 @@ npm install
 npm run dev
 ```
 
-Otevřete <http://localhost:5173>, přihlaste se jménem `jakub`, `karel` nebo `marek` a výchozím heslem týmu (změna viz `.env.example`).
+Otevřete <http://localhost:5173>, přihlaste se jménem `karel` nebo `marek` a výchozím heslem týmu. Při prvním přihlášení aplikace vynutí nastavení vlastního hesla. Jiné účty neexistují.
 
 ## Ostrý provoz
 
@@ -62,7 +62,7 @@ supabase/
 | `npm run dev` | vývojový server |
 | `npm run build` | typecheck + produkční build do `dist/` (+ `404.html` pro SPA routing) |
 | `npm run preview` | náhled buildu |
-| `npm run hash-password -- "heslo"` | SHA-256 hash hesla pro `VITE_DEMO_USERS` |
+| `npm run hash-password -- "heslo"` | PBKDF2 `salt:hash` výchozího hesla pro `VITE_DEMO_USERS` |
 
 > Ukázkoví tvůrci v `src/data/seed.ts` jsou fiktivní profily sloužící k vyzkoušení. Skutečná data dodá Viral Radar
 > po vložení Apify / YouTube klíčů.

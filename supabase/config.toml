@@ -42,3 +42,5 @@ verify_jwt = true
 verify_jwt = true
 [functions.viral-predict]
 verify_jwt = true
+[functions.ai-voice]
+verify_jwt = true

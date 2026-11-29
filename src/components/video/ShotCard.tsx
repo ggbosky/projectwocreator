@@ -16,7 +16,7 @@ import type { Shot, Transition, VideoProject } from "@/lib/types";
 import { cn, copyToClipboard } from "@/lib/utils";
 import { EXTERNAL_TOOLS } from "@/lib/video/providers";
 
-const TRANSITIONS: Record<Transition, string> = { cut: "Střih", flash: "Záblesk", zoom: "Zoom punch", whip: "Whip pan" };
+const TRANSITIONS: Record<Transition, string> = { cut: "Střih", flash: "Záblesk", zoom: "Zoom punch", whip: "Whip pan", fade: "Prolínačka", slide: "Posun nahoru" };
 
 interface Props {
   shot: Shot;

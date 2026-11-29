@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Otevřete <http://localhost:5173> → přihlášení jménem `jakub`, `karel` nebo `marek` a výchozím heslem týmu.
+Otevřete <http://localhost:5173> → přihlášení jménem `karel` nebo `marek` a výchozím heslem týmu (při prvním přihlášení si každý nastaví vlastní heslo).
 Demo běží úplně bez backendu (data v prohlížeči, lokální AI engine).
 
 Vlastní demo heslo:
@@ -26,7 +26,7 @@ Vlastní demo heslo:
 npm run hash-password -- "MojeSilneHeslo123"
 ```
 
-Výsledný hash vložte do `.env.local` k danému účtu, např. `VITE_DEMO_USERS=jakub:Jakub:<hash>;karel:Karel:<hash>;marek:Marek:<hash>` (soubor vytvořte kopií `.env.example`).
+Výsledné `salt:hash` vložte do `.env.local` k danému účtu, např. `VITE_DEMO_USERS=karel:Karel:<salt>:<hash>;marek:Marek:<salt>:<hash>` (soubor vytvořte kopií `.env.example`).
 
 ---
 
@@ -175,7 +175,7 @@ V repozitáři je připravený [`vercel.json`](../vercel.json) (sestavení Vite,
 1. <https://vercel.com/new> → **Import Git Repository** → vyberte `projectwocreator`.
 2. Framework se rozpozná sám (Vite). Nic dalšího neměňte.
 3. **Environment Variables** (volitelné): `VITE_AUTH_MODE=supabase`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
-   Bez nich poběží demo režim (přihlášení jakub / karel / marek).
+   Bez nich poběží demo režim (přihlášení karel / marek).
 4. **Deploy**. Každý další push na produkční větev se nasadí automaticky, ostatní větve dostanou náhledovou adresu.
 5. Adresu z Vercelu doplňte do Supabase (krok 4 — Site URL a Redirect URLs) a do secretu `APP_ORIGIN`.
 

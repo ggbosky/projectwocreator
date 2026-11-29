@@ -11,11 +11,13 @@ export interface DemoUser {
   /** Login name, compared without case and diacritics. */
   username: string;
   name: string;
-  /** SHA-256 of the password — never the password itself. */
-  passwordHash: string;
+  /** Initial password as PBKDF2-SHA256 (hex salt + hex hash) — never the password itself. */
+  salt: string;
+  hash: string;
+  iterations: number;
 }
 
-/** Normalises a login name: "Jakub", " JAKUB " and "jakub" are the same user. */
+/** Normalises a login name: "Karel", " KAREL " and "karel" are the same user. */
 export const normalizeLogin = (s: string) =>
   s
     .trim()
@@ -23,31 +25,31 @@ export const normalizeLogin = (s: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
-// sha256("Heslo123*") — shared default password of the team accounts.
-const DEFAULT_TEAM_HASH = "eadcee24062b1922801f4c2b1b437ad2507f0cec8d992c37e1d7118321abfef3";
-// sha256("Admin*")
-const DEFAULT_ADMIN_HASH = "4a10a5268ac9e6bec4ba1e87d1a147cf82314e357cf6ba82397cb97092749cb1";
+/**
+ * The ONLY accounts allowed in demo mode. Each starts with the team's initial
+ * password and must replace it at first sign-in.
+ */
+const DEFAULT_USERS: DemoUser[] = [
+  { username: "karel", name: "Karel", salt: "f7ea4cc9984d8cf9d575c0bb964f7a96", hash: "71e413133bd1c7117f247de5f801c6eea4b2e54e84a89bce955fdc276746b967", iterations: 150_000 },
+  { username: "marek", name: "Marek", salt: "08c9afe6e06661481ef68f06fc644b8b", hash: "14f31431f88c76b51cbeb4569daf2104cf5c79edef50c57ad1d12f6ff31e12d5", iterations: 150_000 },
+];
 
 /**
- * VITE_DEMO_USERS="jakub:Jakub:<sha256>;karel:Karel:<sha256>" — the hash is optional
- * (falls back to the default team password). Generate hashes with `npm run hash-password`.
+ * VITE_DEMO_USERS="karel:Karel:<salt>:<hash>;marek:Marek:<salt>:<hash>"
+ * (`npm run hash-password -- "Heslo"` prints `<salt>:<hash>`). Replaces the default list.
  */
 function parseDemoUsers(value?: string): DemoUser[] {
-  if (!value?.trim()) {
-    return [
-      { username: "jakub", name: "Jakub", passwordHash: DEFAULT_TEAM_HASH },
-      { username: "karel", name: "Karel", passwordHash: DEFAULT_TEAM_HASH },
-      { username: "marek", name: "Marek", passwordHash: DEFAULT_TEAM_HASH },
-      { username: "admin", name: "Admin", passwordHash: DEFAULT_ADMIN_HASH },
-    ];
-  }
+  if (!value?.trim()) return DEFAULT_USERS;
   return value
-    .split(/[;,\n]/)
+    .split(/[;\n]/)
     .map((entry) => entry.trim())
     .filter(Boolean)
     .map((entry) => {
-      const [u, n, h] = entry.split(":").map((x) => x.trim());
-      return { username: normalizeLogin(u), name: n || u, passwordHash: (h || DEFAULT_TEAM_HASH).toLowerCase() };
+      const [u, n, salt, hash] = entry.split(":").map((x) => x.trim());
+      if (!u || !/^[0-9a-f]{32}$/i.test(salt ?? "") || !/^[0-9a-f]{64}$/i.test(hash ?? "")) {
+        throw new Error(`VITE_DEMO_USERS: neplatný záznam pro „${u}“ (očekává se login:Jméno:salt:hash)`);
+      }
+      return { username: normalizeLogin(u), name: n || u, salt: salt.toLowerCase(), hash: hash.toLowerCase(), iterations: 150_000 };
     });
 }
 

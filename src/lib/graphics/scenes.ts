@@ -15,6 +15,7 @@ export const SCENE_META: Record<SceneType, { label: string; desc: string; needs:
   quote: { label: "Recenze klienta", desc: "Citát s hvězdičkami a autorem", needs: ["author"] },
   meme: { label: "Meme", desc: "Obrázek s horním a dolním textem", needs: ["media"] },
   headline: { label: "Titulek", desc: "Velký úderný text s akcentem", needs: [] },
+  comment_cta: { label: "CTA: Komentuj slovo", desc: "Komentář se napíše, odešle a přijde DM", needs: ["labels"] },
 };
 
 export function defaultScene(type: SceneType, brand = "Project Two"): SceneParams {
@@ -38,6 +39,8 @@ export function defaultScene(type: SceneType, brand = "Project Two"): SceneParam
       return { ...base, headline: "KDYŽ KLIENT ŘEKNE", subline: "„JEN JEDNODUCHÝ WEB“", theme: "dark" };
     case "headline":
       return { ...base, headline: "Váš web postavíme osobně", subline: brand };
+    case "comment_cta":
+      return { ...base, headline: "Chcete checklist, co musí mít web v 2026?", labelA: "WEB", labelB: "Checklist ti hned pošlu do DM 📩", subline: "" };
   }
 }
 
@@ -92,6 +95,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, W: number, H: number, p
       return meme(c, p);
     case "headline":
       return headline(c, p, pal);
+    case "comment_cta":
+      return commentCta(c, p, pal);
   }
 }
 
@@ -509,5 +514,85 @@ function headline(c: Ctx, p: SceneParams, pal: ReturnType<typeof palette>) {
     ctx.fillStyle = pal.muted;
     ctx.font = `600 ${Math.round(W * 0.04)}px Inter, system-ui, sans-serif`;
     ctx.fillText(p.subline, W * 0.08, y0 + ls.length * fs * 1.05 + W * 0.1);
+  }
+}
+
+/** End card tied to the comment → DM system: the keyword is typed into an Instagram-style composer. */
+function commentCta(c: Ctx, p: SceneParams, pal: ReturnType<typeof palette>) {
+  const { ctx, W, H, t } = c;
+  const kw = (p.labelA || "WEB").toUpperCase();
+  // Reason line (why they should) above the ask.
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.fillStyle = pal.fg;
+  const fs = Math.round(W * 0.06);
+  ctx.font = `800 ${fs}px Inter, system-ui, sans-serif`;
+  const reason = lines(ctx, p.headline, W * 0.84);
+  reason.forEach((l, i) => ctx.fillText(l, W / 2, H * 0.2 + i * fs * 1.15));
+  // Big ask.
+  const askY = H * 0.2 + reason.length * fs * 1.15 + W * 0.09;
+  ctx.font = `900 ${Math.round(W * 0.085)}px Inter, system-ui, sans-serif`;
+  ctx.fillText("Napiš do komentářů", W / 2, askY);
+  const kwScale = 1 + 0.06 * Math.sin(t * 6);
+  ctx.save();
+  ctx.translate(W / 2, askY + W * 0.15);
+  ctx.scale(kwScale, kwScale);
+  ctx.font = `900 ${Math.round(W * 0.15)}px Inter, system-ui, sans-serif`;
+  const kwW = ctx.measureText(kw).width;
+  rr(ctx, -kwW / 2 - W * 0.04, -W * 0.13, kwW + W * 0.08, W * 0.17, W * 0.04);
+  ctx.fillStyle = ACCENT;
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.fillText(kw, 0, 0);
+  ctx.restore();
+  ctx.restore();
+
+  // Composer bar: avatar + typing keyword + send.
+  const barY = H * 0.66;
+  const bx = W * 0.07;
+  const bw = W * 0.86;
+  const bh = W * 0.13;
+  rr(ctx, bx, barY, bw, bh, bh / 2);
+  ctx.fillStyle = p.theme === "light" ? "#ffffff" : "#1f1f23";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = ACCENT;
+  ctx.beginPath();
+  ctx.arc(bx + bh / 2, barY + bh / 2, bh * 0.32, 0, Math.PI * 2);
+  ctx.fill();
+  const typed = kw.slice(0, Math.max(0, Math.floor((t - 0.6) / 0.16)));
+  ctx.font = `600 ${Math.round(bh * 0.36)}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = "left";
+  ctx.fillStyle = typed ? pal.fg : "rgba(161,161,170,0.9)";
+  ctx.fillText(typed || "Přidat komentář…", bx + bh * 1.05, barY + bh * 0.62);
+  if (typed && Math.floor(t * 3) % 2 === 0 && typed.length < kw.length) {
+    const tw = ctx.measureText(typed).width;
+    ctx.fillRect(bx + bh * 1.05 + tw + 4, barY + bh * 0.3, 4, bh * 0.4);
+  }
+  const sent = t > 0.8 + kw.length * 0.16 + 0.3;
+  ctx.fillStyle = sent ? "rgba(161,161,170,0.6)" : "#3b82f6";
+  ctx.font = `700 ${Math.round(bh * 0.32)}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = "right";
+  ctx.fillText(sent ? "Odesláno" : "Zveřejnit", bx + bw - bh * 0.45, barY + bh * 0.62);
+  ctx.textAlign = "left";
+
+  // DM notification drops in after sending.
+  const dm = easeBack((t - (1.4 + kw.length * 0.16)) / 0.4);
+  if (dm > 0) {
+    const ny = barY + bh + W * 0.06 + (1 - Math.min(1, dm)) * 40;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, dm);
+    rr(ctx, bx, ny, bw, bh * 1.15, 32);
+    ctx.fillStyle = p.theme === "light" ? "rgba(255,255,255,0.97)" : "rgba(39,39,42,0.95)";
+    ctx.fill();
+    ctx.fillStyle = pal.muted;
+    ctx.font = `600 ${Math.round(bh * 0.24)}px Inter, system-ui, sans-serif`;
+    ctx.fillText(`📩 ${c.brand} · zpráva`, bx + bh * 0.4, ny + bh * 0.42);
+    ctx.fillStyle = pal.fg;
+    ctx.font = `700 ${Math.round(bh * 0.3)}px Inter, system-ui, sans-serif`;
+    ctx.fillText(lines(ctx, p.labelB || "Posíláme ti to do DM", bw - bh * 0.8)[0] ?? "", bx + bh * 0.4, ny + bh * 0.85);
+    ctx.restore();
   }
 }

@@ -21,7 +21,14 @@ import { cn, copyToClipboard, uid } from "@/lib/utils";
 import { API_MODELS, EXTERNAL_TOOLS } from "@/lib/video/providers";
 import { useData } from "@/store/data";
 
-const CAPTIONS: Record<CaptionStyle, string> = { bold: "Tučné (rolující)", karaoke: "Karaoke (slovo po slově)", minimal: "Minimal (spodní titulky)", game: "Herní (kurzíva, caps)" };
+const CAPTIONS: Record<CaptionStyle, string> = {
+  box: "Box (aktivní slovo v rámečku)",
+  pop: "Pop (po jednom slově)",
+  bold: "Tučné (zvýrazněné slovo)",
+  karaoke: "Karaoke (slovo po slově)",
+  minimal: "Minimal (spodní titulky)",
+  game: "Herní (kurzíva, caps)",
+};
 
 interface NavState {
   output?: GeneratedContent;

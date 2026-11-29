@@ -1,12 +1,13 @@
 /**
  * ReelComposer — assembles a VideoProject into a finished vertical video in the
- * browser: AI clips (or animated motion-graphics when a shot has no clip yet),
- * on-screen text, karaoke subtitles, transitions, progress bar, music and
- * voiceover. Export records the canvas with MediaRecorder (MP4 where the
- * browser supports it, otherwise WebM).
+ * browser: AI clips / images / animated scenes, on-screen text with an emphasised
+ * word, word-synced subtitles, transitions, progress bar, per-shot voice clips
+ * (TTS, recordings or slices of one voiceover), music with automatic ducking.
+ * Export records the canvas + mixed audio with MediaRecorder (MP4 where supported).
  */
 import { drawScene } from "@/lib/graphics/scenes";
-import type { CaptionStyle, Shot, VideoProject, VideoStyle } from "@/lib/types";
+import type { CaptionStyle, Shot, VideoProject, VideoStyle, WordTiming } from "@/lib/types";
+import { shotWords } from "./speech";
 
 export const ASPECT_SIZE: Record<VideoProject["aspect"], [number, number]> = {
   "9:16": [1080, 1920],
@@ -24,9 +25,15 @@ const PALETTES: Record<VideoStyle, [string, string, string]> = {
   kinetic_text: ["#09090b", "#1a1a1f", "#ff5a0f"],
 };
 
+/** High-contrast emphasis colour that reads on dark and light frames (with a dark stroke). */
+const EMPHASIS = "#FFCC33";
+const BRAND = "#FF5A0F";
+const FONT = "Inter, 'Segoe UI', system-ui, sans-serif";
+
 interface Media {
   video?: HTMLVideoElement;
   image?: HTMLImageElement;
+  voice?: HTMLAudioElement;
 }
 
 export interface ComposerOptions {
@@ -46,10 +53,13 @@ export class ReelComposer {
   private playing = false;
   private t0 = 0;
   private offset = 0;
-  private activeVideo: HTMLVideoElement | null = null;
+  private activeIndex = -1;
   private images = new Map<string, HTMLImageElement>();
   private music?: HTMLAudioElement;
-  private voice?: HTMLAudioElement;
+  private voiceover?: HTMLAudioElement;
+  private musicGain?: GainNode;
+  private audioCtx?: AudioContext;
+  private exporting = false;
   onTime?: (t: number) => void;
   onEnd?: () => void;
 
@@ -71,16 +81,15 @@ export class ReelComposer {
     }
     this.total = acc;
     for (const s of project.shots) this.load(s);
-    if (project.musicUrl) this.music = this.audio(project.musicUrl, 0.35);
-    if (project.voiceoverUrl) this.voice = this.audio(project.voiceoverUrl, 1);
+    if (project.musicUrl) this.music = this.audio(project.musicUrl);
+    if (project.voiceoverUrl) this.voiceover = this.audio(project.voiceoverUrl);
     this.draw(0);
   }
 
-  private audio(src: string, volume: number) {
+  private audio(src: string) {
     const a = new Audio();
     a.crossOrigin = "anonymous";
     a.src = src;
-    a.volume = volume;
     a.preload = "auto";
     return a;
   }
@@ -103,6 +112,7 @@ export class ReelComposer {
       img.src = s.imageUrl;
       m.image = img;
     }
+    if (s.voiceUrl) m.voice = this.audio(s.voiceUrl);
     this.media.set(s.id, m);
   }
 
@@ -111,9 +121,11 @@ export class ReelComposer {
     this.media.forEach((m) => {
       m.video?.removeAttribute("src");
       m.video?.load();
+      m.voice?.pause();
     });
     this.music?.pause();
-    this.voice?.pause();
+    this.voiceover?.pause();
+    if (!this.exporting) void this.audioCtx?.close();
   }
 
   shotAt(t: number) {
@@ -124,15 +136,24 @@ export class ReelComposer {
 
   /* -------------------------------- playback ------------------------------- */
 
+  private musicVolume() {
+    return this.project.musicVolume ?? 0.32;
+  }
+
   play() {
     if (this.playing || !this.project.shots.length) return;
     if (this.offset >= this.total - 0.05) this.offset = 0;
     this.playing = true;
+    this.activeIndex = -1;
     this.t0 = performance.now() - this.offset * 1000;
-    for (const a of [this.music, this.voice]) {
-      if (!a) continue;
-      a.currentTime = Math.min(this.offset, (a.duration || Infinity) - 0.1);
-      void a.play().catch(() => undefined);
+    if (this.music) {
+      this.music.currentTime = this.offset % (this.music.duration || Infinity);
+      this.music.volume = this.musicGain ? 1 : this.musicVolume();
+      void this.music.play().catch(() => undefined);
+    }
+    if (this.voiceover) {
+      this.voiceover.currentTime = Math.min(this.offset, (this.voiceover.duration || Infinity) - 0.1);
+      void this.voiceover.play().catch(() => undefined);
     }
     const tick = () => {
       if (!this.playing) return;
@@ -145,7 +166,8 @@ export class ReelComposer {
         return;
       }
       this.offset = t;
-      this.syncVideo(t);
+      this.syncMedia(t);
+      this.duck(t);
       this.draw(t);
       this.onTime?.(t);
       this.raf = requestAnimationFrame(tick);
@@ -156,9 +178,13 @@ export class ReelComposer {
   pause() {
     this.playing = false;
     cancelAnimationFrame(this.raf);
-    this.activeVideo?.pause();
+    this.media.forEach((m) => {
+      m.video?.pause();
+      m.voice?.pause();
+    });
     this.music?.pause();
-    this.voice?.pause();
+    this.voiceover?.pause();
+    this.activeIndex = -1;
   }
 
   get isPlaying() {
@@ -167,30 +193,65 @@ export class ReelComposer {
 
   seek(t: number) {
     this.offset = Math.max(0, Math.min(this.total, t));
-    if (this.playing) this.t0 = performance.now() - this.offset * 1000;
+    if (this.playing) {
+      this.t0 = performance.now() - this.offset * 1000;
+      this.activeIndex = -1;
+    }
     const { index, local } = this.shotAt(this.offset);
     const v = this.media.get(this.project.shots[index]?.id ?? "")?.video;
     if (v && v.readyState > 0) {
       v.currentTime = Math.min(local, (v.duration || local) - 0.05);
       v.addEventListener("seeked", () => this.draw(this.offset), { once: true });
     }
+    if (this.music && this.playing) this.music.currentTime = this.offset % (this.music.duration || Infinity);
+    if (this.voiceover && this.playing) this.voiceover.currentTime = this.offset;
     this.draw(this.offset);
     this.onTime?.(this.offset);
   }
 
-  private syncVideo(t: number) {
+  /** Starts the clip + voice of the shot under the playhead exactly once per shot. */
+  private syncMedia(t: number) {
     const { index, local } = this.shotAt(t);
-    const v = this.media.get(this.project.shots[index]?.id ?? "")?.video ?? null;
-    if (v !== this.activeVideo) {
-      this.activeVideo?.pause();
-      this.activeVideo = v;
-      if (v) {
-        v.currentTime = Math.min(local, Math.max(0, (v.duration || 1) - 0.05));
-        void v.play().catch(() => undefined);
+    const shot = this.project.shots[index];
+    if (!shot) return;
+    const m = this.media.get(shot.id);
+    if (index !== this.activeIndex) {
+      const prev = this.project.shots[this.activeIndex];
+      if (prev) {
+        const pm = this.media.get(prev.id);
+        pm?.video?.pause();
+        pm?.voice?.pause();
       }
-    } else if (v && v.paused && local < (v.duration || 0)) {
-      void v.play().catch(() => undefined);
+      this.activeIndex = index;
+      if (m?.video) {
+        m.video.currentTime = Math.min(local, Math.max(0, (m.video.duration || 1) - 0.05));
+        void m.video.play().catch(() => undefined);
+      }
+      if (m?.voice) {
+        m.voice.currentTime = (shot.voiceOffset ?? 0) + Math.max(0, local - 0.12);
+        if (local < 0.12) {
+          const delay = (0.12 - local) * 1000;
+          setTimeout(() => this.playing && this.activeIndex === index && void m.voice!.play().catch(() => undefined), delay);
+        } else void m.voice.play().catch(() => undefined);
+      }
+    } else if (m?.voice && shot.voiceDuration && !m.voice.paused) {
+      // Stop a slice of a long voiceover at the end of its own segment.
+      const end = (shot.voiceOffset ?? 0) + shot.voiceDuration;
+      if (m.voice.currentTime >= end) m.voice.pause();
     }
+  }
+
+  /** Music drops under the voice and comes back in the gaps. */
+  private duck(t: number) {
+    if (!this.music) return;
+    const { index, local } = this.shotAt(t);
+    const shot = this.project.shots[index];
+    const speaking =
+      Boolean(this.voiceover) ||
+      Boolean(shot && (shot.voiceUrl || shot.voiceover.trim()) && local < (shot.voiceDuration ?? shot.duration) + 0.15);
+    const target = this.musicVolume() * (speaking ? 0.35 : 1);
+    if (this.musicGain && this.audioCtx) this.musicGain.gain.setTargetAtTime(target, this.audioCtx.currentTime, 0.12);
+    else this.music.volume = Math.max(0, Math.min(1, this.music.volume + (target - this.music.volume) * 0.15));
   }
 
   /* --------------------------------- export -------------------------------- */
@@ -207,7 +268,7 @@ export class ReelComposer {
     return { mime: "video/webm", ext: "webm" };
   }
 
-  /** Records the whole reel in real time. Resolves with the finished file. */
+  /** Records the whole reel in real time with mixed audio. Resolves with the finished file. */
   async export(onProgress?: (p: number) => void): Promise<{ blob: Blob; ext: "mp4" | "webm" }> {
     if (typeof MediaRecorder === "undefined") throw new Error("Tento prohlížeč neumí nahrávat video (MediaRecorder).");
     let stream: MediaStream;
@@ -216,21 +277,34 @@ export class ReelComposer {
     } catch {
       throw new Error("Některý klip nepovoluje export (chybí CORS). Nahrajte ho jako soubor a zkuste to znovu.");
     }
-    let audioCtx: AudioContext | null = null;
+    this.exporting = true;
     const tracks = [...stream.getVideoTracks()];
-    if (this.music || this.voice) {
-      audioCtx = new AudioContext();
-      const dest = audioCtx.createMediaStreamDestination();
-      for (const a of [this.music, this.voice]) {
-        if (!a) continue;
-        const src = audioCtx.createMediaElementSource(a);
-        src.connect(dest);
-        src.connect(audioCtx.destination);
+    const voices = [...this.media.values()].map((m) => m.voice).filter((v): v is HTMLAudioElement => Boolean(v));
+    if (this.music || this.voiceover || voices.length) {
+      const ac = (this.audioCtx = new AudioContext());
+      const dest = ac.createMediaStreamDestination();
+      // Voice bus with gentle compression so levels stay even across clips.
+      const comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -20;
+      comp.ratio.value = 3;
+      comp.connect(dest);
+      comp.connect(ac.destination);
+      for (const v of [...voices, ...(this.voiceover ? [this.voiceover] : [])]) {
+        const src = ac.createMediaElementSource(v);
+        src.connect(comp);
+      }
+      if (this.music) {
+        this.musicGain = ac.createGain();
+        this.musicGain.gain.value = this.musicVolume();
+        const src = ac.createMediaElementSource(this.music);
+        src.connect(this.musicGain);
+        this.musicGain.connect(dest);
+        this.musicGain.connect(ac.destination);
       }
       tracks.push(...dest.stream.getAudioTracks());
     }
     const { mime, ext } = ReelComposer.pickMime();
-    const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+    const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 10_000_000, audioBitsPerSecond: 192_000 });
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const done = new Promise<Blob>((resolve) => {
@@ -249,12 +323,12 @@ export class ReelComposer {
       this.onEnd = () => resolve();
       this.play();
     });
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 250));
     rec.stop();
     const blob = await done;
     this.onTime = prevTime;
     this.onEnd = prevEnd;
-    void audioCtx?.close();
+    this.exporting = false;
     onProgress?.(1);
     return { blob, ext };
   }
@@ -273,24 +347,39 @@ export class ReelComposer {
     }
     const { index, local } = this.shotAt(t);
     const shot = shots[index];
-    const k = Math.min(1, local / 0.3); // transition progress 0→1
+    const tr = index > 0 ? shot.transition : "cut";
+    const k = Math.min(1, local / (tr === "fade" ? 0.35 : 0.28)); // transition progress 0→1
+
+    // Crossfade: previous shot underneath.
+    if (tr === "fade" && k < 1) {
+      const prev = shots[index - 1];
+      this.drawShot(prev, index - 1, prev.duration, t);
+      ctx.globalAlpha = easeOut(k);
+    }
 
     ctx.save();
-    if (index > 0 && shot.transition === "zoom" && k < 1) {
+    if (tr === "zoom" && k < 1) {
       const s = 1.18 - 0.18 * easeOut(k);
       ctx.translate(W / 2, H / 2);
       ctx.scale(s, s);
       ctx.translate(-W / 2, -H / 2);
     }
-    if (index > 0 && shot.transition === "whip" && k < 1) {
+    if (tr === "whip" && k < 1) {
       ctx.translate(W * (1 - easeOut(k)) * 0.6, 0);
       ctx.filter = `blur(${Math.round((1 - k) * 18)}px)`;
     }
+    if (tr === "slide" && k < 1) ctx.translate(0, H * (1 - easeOut(k)) * 0.35);
+    // Gentle push-in on every beat keeps the frame alive.
+    const push = 1 + 0.035 * Math.min(1, local / Math.max(shot.duration, 0.5));
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(push, push);
+    ctx.translate(-W / 2, -H / 2);
     this.drawShot(shot, index, local, t);
     ctx.restore();
     ctx.filter = "none";
+    ctx.globalAlpha = 1;
 
-    if (index > 0 && shot.transition === "flash" && k < 1) {
+    if (tr === "flash" && k < 1) {
       ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - k)})`;
       ctx.fillRect(0, 0, W, H);
     }
@@ -360,12 +449,12 @@ export class ReelComposer {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
     }
-    // Readability gradient behind text areas
+    // Readability gradients behind the text zones.
     const v = ctx.createLinearGradient(0, 0, 0, H);
-    v.addColorStop(0, "rgba(0,0,0,0.45)");
-    v.addColorStop(0.35, "rgba(0,0,0,0)");
-    v.addColorStop(0.65, "rgba(0,0,0,0)");
-    v.addColorStop(1, "rgba(0,0,0,0.55)");
+    v.addColorStop(0, "rgba(0,0,0,0.5)");
+    v.addColorStop(0.32, "rgba(0,0,0,0)");
+    v.addColorStop(0.6, "rgba(0,0,0,0)");
+    v.addColorStop(1, "rgba(0,0,0,0.6)");
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, W, H);
   }
@@ -378,7 +467,6 @@ export class ReelComposer {
     g.addColorStop(1, b);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-    // Drifting glow blobs
     for (let i = 0; i < 3; i++) {
       const x = W * (0.5 + 0.38 * Math.sin(t * 0.6 + i * 2.1 + index));
       const y = H * (0.5 + 0.32 * Math.cos(t * 0.5 + i * 1.7));
@@ -395,7 +483,7 @@ export class ReelComposer {
     }
   }
 
-  /** Placeholder visual for a shot without a clip: the shot description as a styled card. */
+  /** Placeholder for a shot without a clip: the shot description as a styled card. */
   private motionGraphic(shot: Shot, index: number, local: number) {
     const { ctx, width: W, height: H } = this;
     const accent = PALETTES[this.project.style][2];
@@ -413,94 +501,160 @@ export class ReelComposer {
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.fillStyle = hexA(accent, 1);
-    ctx.font = `700 ${Math.round(W * 0.026)}px Inter, system-ui, sans-serif`;
+    ctx.font = `700 ${Math.round(W * 0.026)}px ${FONT}`;
     ctx.fillText(`ZÁBĚR ${index + 1} · ${shot.camera || "kamera"}`.toUpperCase(), x + 40, y + 70);
     ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.font = `500 ${Math.round(W * 0.03)}px Inter, system-ui, sans-serif`;
-    wrap(ctx, shot.description || "Popis záběru", boxW - 80).slice(0, 3).forEach((line, i) => ctx.fillText(line, x + 40, y + 130 + i * W * 0.042));
+    ctx.font = `500 ${Math.round(W * 0.03)}px ${FONT}`;
+    wrap(ctx, shot.description || "Popis záběru", boxW - 80)
+      .slice(0, 3)
+      .forEach((line, i) => ctx.fillText(line, x + 40, y + 130 + i * W * 0.042));
     ctx.restore();
   }
 
+  /** Headline of the beat. `*word*` marks the single emphasised word. */
   private overlayText(shot: Shot, index: number, local: number) {
-    // Scenes carry their own typography.
-    if (shot.scene && !shot.videoUrl && !shot.imageUrl) return;
-    const text = (index === 0 && this.project.hookText ? this.project.hookText : shot.onScreenText).trim();
-    if (!text) return;
+    if (shot.scene && !shot.videoUrl && !shot.imageUrl) return; // scenes carry their own type
+    const raw = (index === 0 && this.project.hookText ? this.project.hookText : shot.onScreenText).trim();
+    if (!raw) return;
     const { ctx, width: W, height: H } = this;
-    const accent = PALETTES[this.project.style][2];
-    const pop = Math.min(1, local / 0.18);
-    const scale = 0.85 + 0.15 * easeOutBack(pop);
     const game = this.project.captionStyle === "game";
-    const size = Math.round(W * (index === 0 ? 0.075 : 0.062));
-    ctx.save();
-    ctx.translate(W / 2, H * (this.project.aspect === "16:9" ? 0.2 : 0.24));
-    ctx.scale(scale, scale);
-    ctx.textAlign = "center";
-    ctx.font = `${game ? "italic 900" : "800"} ${size}px Inter, system-ui, sans-serif`;
-    const lines = wrap(ctx, game ? text.toUpperCase() : text, W * 0.84);
-    lines.forEach((line, i) => {
-      const y = i * size * 1.12;
-      ctx.lineJoin = "round";
-      ctx.lineWidth = size * (game ? 0.2 : 0.16);
-      ctx.strokeStyle = "rgba(0,0,0,0.9)";
-      ctx.strokeText(line, 0, y);
-      ctx.fillStyle = game ? accent : i === 0 && index === 0 ? "#ffffff" : "#ffffff";
-      ctx.fillText(line, 0, y);
-    });
-    // Highlight the last word of the hook in brand colour
-    if (!game && index === 0 && lines.length) {
-      const last = lines[lines.length - 1];
-      const words = last.split(" ");
-      const lw = words.pop() ?? "";
-      const before = words.join(" ");
-      const full = ctx.measureText(last).width;
-      const pre = before ? ctx.measureText(before + " ").width : 0;
-      ctx.textAlign = "left";
-      ctx.fillStyle = accent;
-      ctx.fillText(lw, -full / 2 + pre, (lines.length - 1) * size * 1.12);
+    const pop = Math.min(1, local / 0.18);
+    const scale = 0.82 + 0.18 * easeOutBack(pop);
+    const size = Math.round(W * (index === 0 ? 0.078 : 0.064));
+    const tokens = parseEmphasis(game ? raw.toUpperCase() : raw);
+    if (!tokens.some((x) => x.em)) {
+      // No explicit emphasis: punch the last word of the hook.
+      if (index === 0 && tokens.length) tokens[tokens.length - 1].em = true;
     }
+    ctx.save();
+    ctx.font = `${game ? "italic 900" : "900"} ${size}px ${FONT}`;
+    const lines = layoutTokens(ctx, tokens, W * 0.82);
+    const lineH = size * 1.12;
+    const top = H * (this.project.aspect === "16:9" ? 0.16 : 0.2) - ((lines.length - 1) * lineH) / 2;
+    ctx.translate(W / 2, top);
+    ctx.scale(scale, scale);
+    ctx.lineJoin = "round";
+    ctx.textBaseline = "middle";
+    lines.forEach((line, li) => {
+      const y = li * lineH;
+      let x = -line.width / 2;
+      for (const tok of line.tokens) {
+        const w = ctx.measureText(tok.text).width;
+        if (tok.em && !game) {
+          // Highlight box behind the emphasised word.
+          roundRect(ctx, x - size * 0.12, y - size * 0.58, w + size * 0.24, size * 1.12, size * 0.18);
+          ctx.fillStyle = BRAND;
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(tok.text, x, y + size * 0.02);
+        } else {
+          ctx.lineWidth = size * (game ? 0.2 : 0.16);
+          ctx.strokeStyle = "rgba(0,0,0,0.92)";
+          ctx.strokeText(tok.text, x, y);
+          ctx.fillStyle = tok.em ? EMPHASIS : game ? PALETTES[this.project.style][2] : "#ffffff";
+          ctx.fillText(tok.text, x, y);
+        }
+        x += w + ctx.measureText(" ").width;
+      }
+    });
     ctx.restore();
   }
 
+  /** Subtitles synced to the voice word by word. */
   private subtitles(shot: Shot, local: number) {
-    const vo = shot.voiceover.trim();
-    if (!vo) return;
+    if (!shot.voiceover.trim()) return;
     const style: CaptionStyle = this.project.captionStyle;
+    const words = shotWords(shot);
+    if (!words.length) return;
     const { ctx, width: W, height: H } = this;
-    const accent = PALETTES[this.project.style][2];
-    const words = vo.split(/\s+/);
-    const progress = Math.min(1, local / Math.max(0.5, shot.duration * 0.92));
-    const spoken = Math.ceil(words.length * progress);
-    const size = Math.round(W * (style === "minimal" ? 0.036 : 0.05));
+    let cur = words.findIndex((w) => local >= w.start && local < w.end);
+    if (cur < 0) cur = local < words[0].start ? -1 : local >= words[words.length - 1].end ? words.length : words.findIndex((w) => w.start > local) - 1;
+    if (cur < 0 && style !== "minimal") return; // nothing said yet
+    // Safe zone: above the platform UI (bottom ~20 %), left of the action buttons.
+    const baseY = H * (style === "minimal" ? 0.8 : this.project.aspect === "16:9" ? 0.8 : 0.68);
+    const maxW = W * 0.78;
     ctx.save();
-    ctx.font = `${style === "game" ? "italic 900" : "800"} ${size}px Inter, system-ui, sans-serif`;
-    ctx.textAlign = "center";
-    // Show a rolling window of ~6 words around the current one (karaoke / bold)
-    const windowSize = style === "minimal" ? 12 : 5;
-    const start = Math.max(0, Math.min(spoken - 1, words.length - 1) - Math.floor(windowSize / 2));
-    const chunk = style === "minimal" ? words : words.slice(start, start + windowSize);
-    const offset = style === "minimal" ? 0 : start;
-    const lines = wrapWords(ctx, chunk, W * 0.8);
-    const baseY = H * (style === "minimal" ? 0.88 : 0.72);
-    let wi = 0;
-    lines.forEach((line, li) => {
-      const lineW = ctx.measureText(line.join(" ")).width;
-      let x = W / 2 - lineW / 2;
-      ctx.textAlign = "left";
-      for (const w of line) {
-        const absolute = offset + wi;
-        const active = absolute === spoken - 1;
-        const visible = style === "bold" || style === "minimal" ? true : absolute < spoken;
-        const ww = ctx.measureText(w + " ").width;
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+
+    if (style === "pop") {
+      const w = words[Math.min(Math.max(cur, 0), words.length - 1)];
+      const age = local - w.start;
+      const s = 0.7 + 0.3 * easeOutBack(Math.min(1, age / 0.12));
+      const size = Math.round(W * 0.095);
+      ctx.font = `900 ${size}px ${FONT}`;
+      ctx.translate(W / 2, baseY);
+      ctx.scale(s, s);
+      ctx.textAlign = "center";
+      const text = w.w.toUpperCase();
+      ctx.lineWidth = size * 0.2;
+      ctx.strokeStyle = "#000";
+      ctx.strokeText(text, 0, 0);
+      ctx.fillStyle = isKeyWord(w.w) ? EMPHASIS : "#ffffff";
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+      return;
+    }
+
+    const windowSize = style === "minimal" ? 14 : 4;
+    const pivot = Math.min(Math.max(cur, 0), words.length - 1);
+    const start = style === "minimal" ? 0 : Math.floor(pivot / windowSize) * windowSize;
+    const chunk: WordTiming[] = words.slice(start, start + windowSize);
+    const size = Math.round(W * (style === "minimal" ? 0.038 : 0.058));
+    ctx.font = `${style === "game" ? "italic 900" : "900"} ${size}px ${FONT}`;
+    const space = ctx.measureText(" ").width;
+    const lines: { items: { w: WordTiming; i: number; width: number }[]; width: number }[] = [];
+    let line: { items: { w: WordTiming; i: number; width: number }[]; width: number } = { items: [], width: 0 };
+    chunk.forEach((w, j) => {
+      const text = style === "minimal" ? w.w : w.w.toUpperCase();
+      const width = ctx.measureText(text).width;
+      if (line.items.length && line.width + space + width > maxW) {
+        lines.push(line);
+        line = { items: [], width: 0 };
+      }
+      line.width += (line.items.length ? space : 0) + width;
+      line.items.push({ w, i: start + j, width });
+    });
+    if (line.items.length) lines.push(line);
+    const lh = size * 1.28;
+    lines.forEach((ln, li) => {
+      let x = W / 2 - ln.width / 2;
+      const y = baseY + (li - (lines.length - 1) / 2) * lh;
+      for (const it of ln.items) {
+        const text = style === "minimal" ? it.w.w : it.w.w.toUpperCase();
+        const active = it.i === cur;
+        const said = it.i <= cur;
+        const visible = style === "karaoke" || style === "game" ? said : true;
         if (visible) {
-          ctx.lineWidth = size * 0.18;
-          ctx.strokeStyle = "rgba(0,0,0,0.92)";
-          ctx.strokeText(w, x, baseY + li * size * 1.2);
-          ctx.fillStyle = style !== "minimal" && active ? accent : style === "minimal" && absolute >= spoken ? "rgba(255,255,255,0.55)" : "#ffffff";
-          ctx.fillText(w, x, baseY + li * size * 1.2);
+          if (style === "box" && active) {
+            const p = easeOutBack(Math.min(1, (local - it.w.start) / 0.1));
+            ctx.save();
+            ctx.translate(x + it.width / 2, y);
+            ctx.scale(0.9 + 0.1 * p, 0.9 + 0.1 * p);
+            roundRect(ctx, -it.width / 2 - size * 0.16, -size * 0.6, it.width + size * 0.32, size * 1.2, size * 0.22);
+            ctx.fillStyle = BRAND;
+            ctx.fill();
+            ctx.fillStyle = "#fff";
+            ctx.fillText(text, -it.width / 2, size * 0.03);
+            ctx.restore();
+          } else {
+            ctx.lineWidth = size * 0.2;
+            ctx.strokeStyle = "rgba(0,0,0,0.95)";
+            ctx.strokeText(text, x, y);
+            ctx.fillStyle =
+              style === "minimal"
+                ? said
+                  ? "#ffffff"
+                  : "rgba(255,255,255,0.55)"
+                : active
+                  ? style === "game"
+                    ? PALETTES[this.project.style][2]
+                    : EMPHASIS
+                  : "#ffffff";
+            ctx.fillText(text, x, y);
+          }
         }
-        x += ww;
-        wi++;
+        x += it.width + space;
       }
     });
     ctx.restore();
@@ -519,14 +673,51 @@ export class ReelComposer {
     ctx.save();
     ctx.globalAlpha = 0.75;
     ctx.fillStyle = "#ffffff";
-    ctx.font = `700 ${Math.round(W * 0.026)}px Inter, system-ui, sans-serif`;
-    ctx.textAlign = "right";
-    ctx.fillText(this.opts.brandName, W - 40, H - 44);
+    ctx.font = `700 ${Math.round(W * 0.026)}px ${FONT}`;
+    ctx.textAlign = "left";
+    // Bottom-left: clear of the right-hand action buttons.
+    ctx.fillText(this.opts.brandName, 40, H - 44);
     ctx.restore();
   }
 }
 
 /* --------------------------------- helpers --------------------------------- */
+
+interface Token {
+  text: string;
+  em: boolean;
+}
+
+/** "Váš web *prodává*" → tokens with the starred word emphasised. */
+export function parseEmphasis(s: string): Token[] {
+  return s
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (/^\*.+\*[.,!?…:;]*$/.test(w) ? { text: w.replace(/\*/g, ""), em: true } : { text: w.replace(/\*/g, ""), em: false }));
+}
+
+function layoutTokens(ctx: CanvasRenderingContext2D, tokens: Token[], maxW: number) {
+  const space = ctx.measureText(" ").width;
+  const lines: { tokens: Token[]; width: number }[] = [];
+  let cur: { tokens: Token[]; width: number } = { tokens: [], width: 0 };
+  for (const t of tokens) {
+    const w = ctx.measureText(t.text).width;
+    if (cur.tokens.length && cur.width + space + w > maxW) {
+      lines.push(cur);
+      cur = { tokens: [], width: 0 };
+    }
+    cur.width += (cur.tokens.length ? space : 0) + w;
+    cur.tokens.push(t);
+  }
+  if (cur.tokens.length) lines.push(cur);
+  return lines;
+}
+
+/** Numbers and long words carry the meaning — colour them in pop captions. */
+function isKeyWord(w: string) {
+  const clean = w.replace(/[^\p{L}\p{N}]/gu, "");
+  return /\d/.test(clean) || clean.length >= 8;
+}
 
 function easeOut(x: number) {
   return 1 - Math.pow(1 - x, 3);
@@ -550,18 +741,15 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.closePath();
 }
 export function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
-  return wrapWords(ctx, text.split(/\s+/).filter(Boolean), maxW).map((l) => l.join(" "));
-}
-function wrapWords(ctx: CanvasRenderingContext2D, words: string[], maxW: number): string[][] {
-  const lines: string[][] = [];
-  let cur: string[] = [];
-  for (const w of words) {
-    const test = [...cur, w].join(" ");
-    if (ctx.measureText(test).width > maxW && cur.length) {
-      lines.push(cur);
-      cur = [w];
-    } else cur.push(w);
+  const out: string[] = [];
+  let cur = "";
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    const test = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(test).width > maxW && cur) {
+      out.push(cur);
+      cur = w;
+    } else cur = test;
   }
-  if (cur.length) lines.push(cur);
-  return lines;
+  if (cur) out.push(cur);
+  return out;
 }

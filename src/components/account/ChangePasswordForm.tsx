@@ -18,13 +18,13 @@ export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const strength = next ? (validateNewPassword(next) ? "slabé" : next.length >= 12 && /[^a-zA-Z0-9]/.test(next) ? "silné" : "dobré") : null;
+  const strength = next ? (validateNewPassword(next, user?.email) ? "slabé" : next.length >= 12 && /[^a-zA-Z0-9]/.test(next) ? "silné" : "dobré") : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     if (next !== again) return setError("Nová hesla se neshodují.");
-    const problem = validateNewPassword(next);
+    const problem = validateNewPassword(next, user?.email);
     if (problem) return setError(problem);
     setBusy(true);
     try {
@@ -62,7 +62,7 @@ export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
               Síla: <b className={strength === "slabé" ? "text-danger" : strength === "dobré" ? "text-warning" : "text-success"}>{strength}</b>
             </>
           ) : (
-            "Min. 8 znaků, písmena i číslice."
+            "Min. 10 znaků, písmena i číslice."
           )}
         </span>
         <Button type="submit" size="sm" loading={busy} disabled={(demo && !current) || !next || !again}>

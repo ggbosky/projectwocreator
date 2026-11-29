@@ -10,7 +10,7 @@ import { env } from "@/lib/env";
 import { useAuth } from "@/store/auth";
 
 export function LoginPage() {
-  const { status, signIn, requestPasswordReset } = useAuth();
+  const { status, signIn, requestPasswordReset, notice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? "/";
@@ -79,6 +79,7 @@ export function LoginPage() {
               <p className="mt-2 flex items-center gap-1.5 text-sm text-muted">
                 <Lock className="size-3.5" /> Interní nástroj — jen pro členy týmu.
               </p>
+              {notice && <p className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning" role="status">{notice}</p>}
 
               <form onSubmit={onLogin} className="mt-7 space-y-4" noValidate>
                 <label className="block space-y-1.5">
