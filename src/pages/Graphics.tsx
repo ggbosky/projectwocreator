@@ -13,6 +13,9 @@ import { PageHeader } from "@/components/ui/misc";
 import { SegmentedTabs } from "@/components/ui/tabs";
 import { useEngine } from "@/lib/ai/useEngine";
 import { generateSvg, svgToPng, SVG_PRESETS } from "@/lib/graphics/aiSvg";
+import { projectwoStylePrompt, PW_BACKGROUNDS, PW_TOPICS, type PwBackground } from "@/lib/graphics/projectwoStyle";
+import { Switch } from "@/components/ui/switch";
+import { safeStorage } from "@/lib/storage";
 import { defaultScene, drawScene, SCENE_META } from "@/lib/graphics/scenes";
 import { fillScene } from "@/lib/graphics/fillScene";
 import { toMediaItem } from "@/lib/media";
@@ -321,6 +324,37 @@ export function AddToVideoDialog({ open, onOpenChange, scene, duration, clipUrl,
 
 /* ------------------------------ AI illustrations ----------------------------- */
 
+/** Puts the mascot into the reserved bottom-right area (≈30 % width × 25 % height). */
+async function placeMascot(png: Blob, mascotUrl: string): Promise<Blob> {
+  const load = (src: string) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.crossOrigin = "anonymous";
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Maskota se nepodařilo načíst"));
+      i.src = src;
+    });
+  const baseUrl = URL.createObjectURL(png);
+  try {
+    const [base, fox] = await Promise.all([load(baseUrl), load(mascotUrl)]);
+    const c = document.createElement("canvas");
+    c.width = base.naturalWidth;
+    c.height = base.naturalHeight;
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(base, 0, 0);
+    const boxW = c.width * 0.3, boxH = c.height * 0.25;
+    const s = Math.min(boxW / fox.naturalWidth, boxH / fox.naturalHeight);
+    const w = fox.naturalWidth * s, h = fox.naturalHeight * s;
+    const pad = c.width * 0.04;
+    ctx.drawImage(fox, c.width - pad - w, c.height - pad - h, w, h);
+    return await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("Export PNG selhal"))), "image/png"));
+  } catch {
+    return png;
+  } finally {
+    URL.revokeObjectURL(baseUrl);
+  }
+}
+
 const AI_SIZES = { "4:5": [1080, 1350], "9:16": [1080, 1920], "1:1": [1080, 1080], "16:9": [1920, 1080] } as const;
 
 function AiIllustrations() {
@@ -328,6 +362,11 @@ function AiIllustrations() {
   const { engine } = useEngine();
   const [prompt, setPrompt] = useState("");
   const [size, setSize] = useState<keyof typeof AI_SIZES>("4:5");
+  const [styled, setStyled] = useState(() => safeStorage.get("pw-gfx-styled") !== "0");
+  const [bg, setBg] = useState<PwBackground>("auto");
+  const [mascotSpace, setMascotSpace] = useState(true);
+  const [mascotId, setMascotId] = useState(() => safeStorage.get("pw-gfx-mascot") ?? "");
+  const images = useMemo(() => media.filter((m) => m.kind === "image"), [media]);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [toVideo, setToVideo] = useState<string | null>(null);
@@ -340,8 +379,11 @@ function AiIllustrations() {
     try {
       const [W, H] = AI_SIZES[size];
       // Claude draws at a smaller logical size; we rasterise at full resolution.
-      const svg = await generateSvg(prompt.trim(), Math.round(W / 2), Math.round(H / 2), brand);
-      const png = await svgToPng(svg, W, H);
+      const text = styled ? projectwoStylePrompt(prompt.trim(), bg, mascotSpace) : prompt.trim();
+      const svg = await generateSvg(text, Math.round(W / 2), Math.round(H / 2), brand, styled);
+      let png = await svgToPng(svg, W, H);
+      const mascot = styled && mascotSpace ? images.find((m) => m.id === mascotId) : undefined;
+      if (mascot) png = await placeMascot(png, mascot.url);
       const item = await toMediaItem(png, `ai-${prompt.trim().slice(0, 30).toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`, "ai_svg", ["ai"]);
       const [saved] = await addMedia([item]);
       setPreview(saved.url);
@@ -356,16 +398,68 @@ function AiIllustrations() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
       <div className="card h-fit space-y-4 p-5">
-        <Field label="Co má AI nakreslit">
-          <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={5} placeholder="Např. mockup starého webu truhláře z roku 2014 na starém monitoru" />
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-brand/30 bg-brand/5 p-3">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold">Styl @projectwoofficial</div>
+            <div className="text-[11px] text-subtle">Krémová mřížka, UI karty s tvrdým stínem, oranžová. Pravidla se doplní samy — napište jen téma.</div>
+          </div>
+          <Switch
+            checked={styled}
+            onCheckedChange={(v) => {
+              setStyled(v);
+              safeStorage.set("pw-gfx-styled", v ? "1" : "0");
+            }}
+          />
+        </div>
+        <Field label={styled ? "Téma — o čem grafika je" : "Co má AI nakreslit"}>
+          <Textarea
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            rows={5}
+            placeholder={styled ? "Např. web kadeřnictví, kde na mobilu nejde ťuknout na telefon; nadpis „Číslo, které nejde ťuknout“" : "Např. mockup starého webu truhláře z roku 2014 na starém monitoru"}
+          />
         </Field>
         <div className="flex flex-wrap gap-1.5">
-          {SVG_PRESETS.map((p) => (
+          {(styled ? PW_TOPICS.map((t) => ({ label: t.label, prompt: t.topic })) : SVG_PRESETS).map((p) => (
             <button key={p.label} onClick={() => setPrompt(p.prompt)} className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted hover:border-brand/50 hover:text-brand">
               {p.label}
             </button>
           ))}
         </div>
+        {styled && (
+          <>
+            <Field label="Pozadí">
+              <Select value={bg} onChange={(e) => setBg(e.target.value as PwBackground)}>
+                {Object.entries(PW_BACKGROUNDS).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </Select>
+            </Field>
+            <div className="space-y-2 rounded-xl border border-border p-3">
+              <label className="flex items-center justify-between gap-2 text-sm">
+                Nechat místo pro lišku (vpravo dole)
+                <Switch checked={mascotSpace} onCheckedChange={setMascotSpace} />
+              </label>
+              {mascotSpace && (
+                <Select
+                  value={mascotId}
+                  onChange={(e) => {
+                    setMascotId(e.target.value);
+                    safeStorage.set("pw-gfx-mascot", e.target.value);
+                  }}
+                  className="h-9 text-xs"
+                  aria-label="Maskot"
+                >
+                  <option value="">Lišku vložím ručně</option>
+                  {images.map((m) => (
+                    <option key={m.id} value={m.id}>Vložit z knihovny: {m.name}</option>
+                  ))}
+                </Select>
+              )}
+              {mascotSpace && images.length === 0 && <p className="text-[11px] text-subtle">Nahrajte lišku (PNG s průhledným pozadím) do Knihovny a aplikace ji sama vloží do rohu.</p>}
+            </div>
+          </>
+        )}
         <Field label="Formát">
           <Select value={size} onChange={(e) => setSize(e.target.value as keyof typeof AI_SIZES)}>
             <option value="4:5">4:5 — post / karusel</option>
@@ -375,7 +469,7 @@ function AiIllustrations() {
           </Select>
         </Field>
         <Button className="w-full" onClick={generate} loading={busy} disabled={engine === "local"}>
-          <Sparkles /> Nakreslit
+          <Sparkles /> {styled ? "Nakreslit ve stylu Project Two" : "Nakreslit"}
         </Button>
         <p className="text-xs text-subtle">
           {engine === "local"

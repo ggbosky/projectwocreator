@@ -75,16 +75,23 @@ export async function svgToPng(svg: string, width: number, height: number): Prom
   }
 }
 
-function svgPrompt(prompt: string, width: number, height: number, brand: BrandProfile) {
+function svgPrompt(prompt: string, width: number, height: number, brand: BrandProfile, styled: boolean) {
+  if (styled)
+    return `You are a senior illustrator who draws in pure SVG. Follow this Czech art direction exactly:
+
+${prompt}
+
+Technical: viewBox="0 0 ${width} ${height}" (exact) and the background must cover the whole canvas. Use only these elements: svg, g, defs, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, linearGradient, radialGradient, stop, clipPath, mask, pattern, filter, feOffset, feDropShadow, feColorMatrix, feBlend, feMerge, use. No scripts, no images, no external fonts or links. Keep every text inside the canvas with comfortable margins; Czech diacritics must be correct.
+Reply with ONLY the complete <svg>…</svg> markup.`;
   return `You are a senior illustrator who draws in pure SVG. Draw: ${prompt}
 Canvas: viewBox="0 0 ${width} ${height}" (exact). Rich, polished, social-media ready flat/semi-flat illustration with gradients, shadows (filters allowed) and real detail — not a sketch. Use only these elements: svg, g, defs, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, linearGradient, radialGradient, stop, clipPath, mask, pattern, filter, feGaussianBlur, feOffset, feDropShadow, feColorMatrix, feBlend, feMerge, use. No scripts, no images, no external fonts or links; use font-family="Inter, Arial, sans-serif". Any text in Czech, short. Brand accent colour #FF5A0F, dark neutral #09090B.
 Context about the brand (for tone only): ${brandBlock(brand).slice(0, 1200)}
 Reply with ONLY the complete <svg>…</svg> markup.`;
 }
 
-export async function generateSvg(prompt: string, width: number, height: number, brand: BrandProfile): Promise<string> {
+export async function generateSvg(prompt: string, width: number, height: number, brand: BrandProfile, styled = false): Promise<string> {
   const engine = await resolveEngine();
-  const full = svgPrompt(prompt, width, height, brand);
+  const full = svgPrompt(prompt, width, height, brand, styled);
   if (engine === "edge") {
     const { svg } = await invokeFunction<{ svg: string }>("trend-scout", { action: "svg", prompt: full });
     return sanitizeSvg(svg);
