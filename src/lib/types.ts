@@ -250,8 +250,8 @@ export interface Trend {
 
 /* -------------------------------- Video -------------------------------- */
 
-export type VideoStyle = "ugc" | "cinematic" | "meme_edit" | "game" | "retro_vhs" | "product_3d" | "kinetic_text";
-export type CaptionStyle = "box" | "pop" | "bold" | "karaoke" | "minimal" | "game";
+export type VideoStyle = "sticker" | "ugc" | "cinematic" | "meme_edit" | "game" | "retro_vhs" | "product_3d" | "kinetic_text";
+export type CaptionStyle = "sticker" | "box" | "pop" | "bold" | "karaoke" | "minimal" | "game";
 export type Transition = "cut" | "flash" | "zoom" | "whip" | "fade" | "slide";
 
 /** Word timing relative to the start of the shot (seconds). */
@@ -299,7 +299,7 @@ export interface SceneParams {
   labelB: string;
   url: string;
   author: string;
-  theme: "dark" | "light" | "brand";
+  theme: "dark" | "light" | "brand" | "paper";
 }
 
 export interface Shot {

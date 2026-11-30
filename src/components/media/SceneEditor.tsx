@@ -75,6 +75,7 @@ export function SceneEditor({ value, onChange, compact }: { value: SceneParams; 
             <option value="dark">Tmavé</option>
             <option value="light">Světlé</option>
             <option value="brand">Oranžové</option>
+            <option value="paper">Papír (nálepky)</option>
           </Select>
         </Field>
       </div>

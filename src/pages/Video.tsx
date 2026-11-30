@@ -22,6 +22,7 @@ import { API_MODELS, EXTERNAL_TOOLS } from "@/lib/video/providers";
 import { useData } from "@/store/data";
 
 const CAPTIONS: Record<CaptionStyle, string> = {
+  sticker: "Nálepka (bílý štítek, oranžové slovo)",
   box: "Box (aktivní slovo v rámečku)",
   pop: "Pop (po jednom slově)",
   bold: "Tučné (zvýrazněné slovo)",
@@ -411,7 +412,7 @@ function NewVideoDialog({
   const [topic, setTopic] = useState("");
   const [contentId, setContentId] = useState("");
   const [trendId, setTrendId] = useState("");
-  const [style, setStyle] = useState<VideoStyle>("ugc");
+  const [style, setStyle] = useState<VideoStyle>("sticker");
   const [seconds, setSeconds] = useState(20);
   const [busy, setBusy] = useState(false);
   const [inlineOutput, setInlineOutput] = useState<GeneratedContent | null>(null);
@@ -444,7 +445,7 @@ function NewVideoDialog({
         contentItemId: source === "content" ? contentId : undefined,
         style,
         aspect: "9:16",
-        captionStyle: style === "game" ? "game" : style === "meme_edit" ? "bold" : "karaoke",
+        captionStyle: style === "sticker" ? "sticker" : style === "game" ? "game" : style === "meme_edit" ? "bold" : "karaoke",
         hookText: plan.hookText,
         music: plan.music,
         shots: toShots(plan.shots),

@@ -13,6 +13,7 @@ export interface ShotPlan {
 }
 
 const MUSIC: Record<VideoStyle, VideoProject["music"]> = {
+  sticker: { mood: "hravá, svižná", bpm: 112, hint: "Lehký bouncy beat s klapnutím na každý nový štítek" },
   ugc: { mood: "lehká, pozitivní", bpm: 100, hint: "Trendy lo-fi / akustický zvuk z knihovny Reels" },
   cinematic: { mood: "epická, gradující", bpm: 90, hint: "Cinematic build-up s dropem na odhalení" },
   meme_edit: { mood: "rychlá, vtipná", bpm: 128, hint: "Aktuálně trendující zvuk na TikToku (zkontrolujte záložku Trendy zvuky)" },

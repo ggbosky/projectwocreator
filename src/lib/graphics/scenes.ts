@@ -4,6 +4,7 @@
  * and animated video scenes inside the ReelComposer.
  */
 import type { SceneParams, SceneType } from "@/lib/types";
+import { drawPaper, PAPER } from "@/lib/video/paper";
 
 export const SCENE_META: Record<SceneType, { label: string; desc: string; needs: Array<"media" | "media2" | "items" | "value" | "url" | "author" | "labels"> }> = {
   phone: { label: "Web v mobilu", desc: "Screenshot webu v telefonu, plynule scrolluje", needs: ["media"] },
@@ -66,6 +67,7 @@ const easeBack = (x: number) => {
 };
 
 function palette(theme: SceneParams["theme"]) {
+  if (theme === "paper") return { bg1: PAPER.bg, bg2: PAPER.bg2, fg: PAPER.ink, muted: "rgba(17,17,17,0.62)", card: "#ffffff" };
   if (theme === "light") return { bg1: "#fafaf9", bg2: "#ececec", fg: "#09090b", muted: "rgba(9,9,11,0.6)", card: "#ffffff" };
   if (theme === "brand") return { bg1: "#ff5a0f", bg2: "#c2410c", fg: "#ffffff", muted: "rgba(255,255,255,0.8)", card: "rgba(0,0,0,0.25)" };
   return { bg1: "#0b0b0e", bg2: "#1a1a20", fg: "#fafafa", muted: "rgba(250,250,250,0.65)", card: "#18181b" };
@@ -75,7 +77,8 @@ function palette(theme: SceneParams["theme"]) {
 export function drawScene(ctx: CanvasRenderingContext2D, W: number, H: number, p: SceneParams, t: number, dur: number, img: ImageGetter, brand: string) {
   const c: Ctx = { ctx, W, H, t, dur, img, brand };
   const pal = palette(p.theme);
-  background(c, pal, p.type === "meme");
+  if (p.theme === "paper" && p.type !== "meme") drawPaper(ctx, W, H, t, p.type.length);
+  else background(c, pal, p.type === "meme");
   switch (p.type) {
     case "phone":
       return phone(c, p, pal);
@@ -349,7 +352,7 @@ function notifications(c: Ctx, p: SceneParams, pal: ReturnType<typeof palette>) 
     ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k);
     ctx.translate(-W / 2, -(y + cardH / 2));
     rr(ctx, W * 0.06, y, W * 0.88, cardH, 32);
-    ctx.fillStyle = p.theme === "light" ? "rgba(255,255,255,0.95)" : "rgba(39,39,42,0.92)";
+    ctx.fillStyle = p.theme === "light" || p.theme === "paper" ? "rgba(255,255,255,0.95)" : "rgba(39,39,42,0.92)";
     ctx.fill();
     rr(ctx, W * 0.09, y + cardH * 0.2, cardH * 0.6, cardH * 0.6, 18);
     ctx.fillStyle = ACCENT;
@@ -553,7 +556,7 @@ function commentCta(c: Ctx, p: SceneParams, pal: ReturnType<typeof palette>) {
   const bw = W * 0.86;
   const bh = W * 0.13;
   rr(ctx, bx, barY, bw, bh, bh / 2);
-  ctx.fillStyle = p.theme === "light" ? "#ffffff" : "#1f1f23";
+  ctx.fillStyle = p.theme === "light" || p.theme === "paper" ? "#ffffff" : "#1f1f23";
   ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,0.12)";
   ctx.lineWidth = 3;
@@ -585,7 +588,7 @@ function commentCta(c: Ctx, p: SceneParams, pal: ReturnType<typeof palette>) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, dm);
     rr(ctx, bx, ny, bw, bh * 1.15, 32);
-    ctx.fillStyle = p.theme === "light" ? "rgba(255,255,255,0.97)" : "rgba(39,39,42,0.95)";
+    ctx.fillStyle = p.theme === "light" || p.theme === "paper" ? "rgba(255,255,255,0.97)" : "rgba(39,39,42,0.95)";
     ctx.fill();
     ctx.fillStyle = pal.muted;
     ctx.font = `600 ${Math.round(bh * 0.24)}px Inter, system-ui, sans-serif`;
