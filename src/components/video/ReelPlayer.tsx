@@ -27,6 +27,12 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
     if (mascotId === "none") return undefined;
     return images.find((m) => m.id === mascotId) ?? (mascotId ? undefined : images.find((m) => /li[sš]k|fox|maskot|mascot/i.test(m.name)));
   }, [images, mascotId]);
+  // Every fox picture in the library becomes a pose (expression) the fox cycles through.
+  const mascotPoses = useMemo(() => {
+    if (!mascot) return [];
+    const others = images.filter((m) => m.id !== mascot.id && /li[sš]k|fox|maskot|mascot/i.test(m.name)).sort((a, b) => a.name.localeCompare(b.name));
+    return [mascot.url, ...others.map((m) => m.url)];
+  }, [images, mascot]);
   const pickMascot = (id: string) => {
     setMascotId(id);
     safeStorage.set("pw-gfx-mascot", id);
@@ -38,10 +44,10 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
   }, []);
 
   // Rebuild whenever anything visual changes; keep the playhead.
-  const key = JSON.stringify([project.shots.map((s) => [s.id, s.duration, s.onScreenText, s.voiceover, s.transition, s.videoUrl, s.imageUrl, s.description]), project.style, project.aspect, project.captionStyle, project.hookText, project.musicUrl, project.voiceoverUrl, progressBar, watermark, mascot?.url]);
+  const key = JSON.stringify([project.shots.map((s) => [s.id, s.duration, s.onScreenText, s.voiceover, s.transition, s.videoUrl, s.imageUrl, s.description]), project.style, project.aspect, project.captionStyle, project.hookText, project.musicUrl, project.voiceoverUrl, progressBar, watermark, mascotPoses.join("|")]);
   useEffect(() => {
     if (!canvasRef.current) return;
-    const c = new ReelComposer(canvasRef.current, project, { brandName, showProgress: progressBar, watermark, mascotUrl: mascot?.url });
+    const c = new ReelComposer(canvasRef.current, project, { brandName, showProgress: progressBar, watermark, mascotUrls: mascotPoses });
     c.onTime = (t) => {
       setTime(t);
       onShotChange?.(c.shotAt(t).index);
@@ -167,7 +173,7 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
         </label>
       </div>
       {!images.length && (
-        <p className="max-w-[420px] text-center text-[11px] text-subtle">Nahrajte lišku (PNG s průhledným pozadím) do Knihovny — pak vykukuje v pravém dolním rohu videa.</p>
+        <p className="max-w-[420px] text-center text-[11px] text-subtle">Nahrajte lišku (PNG s průhledným pozadím, „liška“ v názvu) do Knihovny — stojí pak v pravém dolním rohu videa. Víc obrázků lišky = střídá výrazy.</p>
       )}
 
       <div className="flex flex-wrap justify-center gap-2">

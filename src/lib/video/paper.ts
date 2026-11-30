@@ -205,37 +205,64 @@ export function stamp(ctx: CanvasRenderingContext2D, text: string, x: number, y:
 }
 
 /**
- * The fox peeking up from the bottom-right corner: slides in at the start of the
- * reel, then breathes gently. A few black "wow" lines pop around its head.
+ * The Project Two fox standing in the bottom-right corner, the way it appears in
+ * the studio's own reels: big (≈ a third of the frame), cut just below the knees,
+ * waving. It pops up at the start, hops on every new shot with a burst of black
+ * "wow" dashes around its head, and cycles through the poses it was given
+ * (several PNGs = changing expressions, like a talking sprite).
  */
-export function drawMascot(ctx: CanvasRenderingContext2D, img: HTMLImageElement, W: number, H: number, t: number) {
+export function drawMascot(ctx: CanvasRenderingContext2D, poses: HTMLImageElement[], W: number, H: number, t: number, local: number, shot: number) {
+  if (!poses.length) return;
+  const img = poses.length > 1 ? poses[(Math.floor(t / 0.65) + shot) % poses.length] : poses[0];
+  const ratio = img.naturalWidth / img.naturalHeight;
   const portrait = H > W;
-  const w = W * (portrait ? 0.36 : 0.2);
-  const h = (w * img.naturalHeight) / img.naturalWidth;
-  const enter = 1 - Math.pow(1 - Math.min(1, t / 0.7), 3);
-  const bob = Math.sin(t * 2.2) * H * 0.004;
-  const visible = Math.min(h, H * (portrait ? 0.2 : 0.3));
-  const x = W - w - W * 0.02;
-  const y = H - visible * enter + bob;
+  let h = H * (portrait ? 0.39 : 0.5);
+  let w = h * ratio;
+  const maxW = W * (portrait ? 0.42 : 0.26);
+  if (w > maxW) {
+    w = maxW;
+    h = w / ratio;
+  }
+  const cx = Math.min(W * (portrait ? 0.77 : 0.84), W * 0.98 - w / 2);
+  const enter = easeBackOut(Math.min(1, t / 0.55));
+  const hop = Math.sin(Math.PI * Math.min(1, local / 0.28)) * H * 0.014;
+  const breathe = Math.sin(t * 2.4) * h * 0.006;
+  const top = H - h * 0.94;
+  const y = top + (1 - enter) * h + breathe - hop;
+  const squash = 1 + 0.035 * Math.sin(Math.PI * Math.min(1, local / 0.18));
   ctx.save();
-  ctx.drawImage(img, x, y, w, h);
-  // Action lines around the head.
-  if (enter > 0.9) {
-    const pulse = 0.6 + 0.4 * Math.abs(Math.sin(t * 2.6));
+  ctx.translate(cx, y + h);
+  ctx.scale(1 / squash, squash);
+  ctx.drawImage(img, -w / 2, -h, w, h);
+  ctx.restore();
+
+  // Burst of dashes around the head at the start of each shot.
+  const burst = local < 0.5 ? 1 : Math.max(0, 1 - (local - 0.5) / 0.4);
+  if (burst > 0 && enter > 0.8) {
+    const headR = Math.min(w, h) * 0.36;
+    const hx = cx;
+    const hy = y + h * 0.2;
+    const grow = Math.min(1, local / 0.15);
+    ctx.save();
+    ctx.globalAlpha = burst;
     ctx.strokeStyle = PAPER.ink;
     ctx.lineCap = "round";
-    ctx.lineWidth = Math.max(4, W * 0.006);
-    const cx = x + w * 0.5;
-    const cy = y + h * 0.18;
-    const R = w * 0.55;
-    for (const a of [-2.55, -2.2, -1.85, -0.95]) {
-      const r1 = R * (0.98 + 0.04 * pulse);
-      const r2 = R * (1.12 + 0.08 * pulse);
+    ctx.lineWidth = Math.max(4, W * 0.0055);
+    for (const deg of [168, 196, 224, 250, 270, 290, 316, 344, 12]) {
+      const a = (deg * Math.PI) / 180;
+      const r1 = headR * (1.18 + 0.06 * (1 - grow));
+      const r2 = headR * (1.18 + 0.3 * grow);
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.moveTo(hx + Math.cos(a) * r1, hy + Math.sin(a) * r1);
+      ctx.lineTo(hx + Math.cos(a) * r2, hy + Math.sin(a) * r2);
       ctx.stroke();
     }
+    ctx.restore();
   }
-  ctx.restore();
+}
+
+function easeBackOut(x: number) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
 }

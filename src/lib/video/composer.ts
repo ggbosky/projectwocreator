@@ -42,8 +42,8 @@ export interface ComposerOptions {
   brandName: string;
   showProgress: boolean;
   watermark: boolean;
-  /** Mascot (the Project Two fox, PNG with transparency) peeking from the bottom-right corner. */
-  mascotUrl?: string;
+  /** Mascot poses (the Project Two fox, PNGs with transparency) standing in the bottom-right corner. */
+  mascotUrls?: string[];
 }
 
 export class ReelComposer {
@@ -389,7 +389,7 @@ export class ReelComposer {
     }
 
     this.overlayText(shot, index, local);
-    this.mascot(t);
+    this.mascot(t, local, index);
     this.subtitles(shot, local);
     if (this.opts.showProgress) this.progress(t);
     if (this.opts.watermark) this.watermark();
@@ -468,10 +468,14 @@ export class ReelComposer {
     ctx.restore();
   }
 
-  private mascot(t: number) {
-    if (!this.opts.mascotUrl) return;
-    const img = this.getImage(this.opts.mascotUrl);
-    if (img) drawMascot(this.ctx, img, this.width, this.height, t);
+  private get hasMascot() {
+    return Boolean(this.opts.mascotUrls?.length);
+  }
+
+  private mascot(t: number, local: number, index: number) {
+    const urls = this.opts.mascotUrls ?? [];
+    const poses = urls.map((u) => this.getImage(u)).filter((x): x is HTMLImageElement => Boolean(x));
+    drawMascot(this.ctx, poses, this.width, this.height, t, local, index);
   }
 
   /** Draws media covering the frame; stills get a slow Ken Burns push. */
@@ -683,17 +687,20 @@ export class ReelComposer {
     const widths = chunk.map((w) => ctx.measureText(w.w.toUpperCase()).width);
     const textW = widths.reduce((a, b) => a + b, 0) + space * (chunk.length - 1);
     const padX = size * 0.5;
-    const bw = Math.min(W * 0.86, textW + padX * 2);
+    const fox = this.hasMascot && H > W;
+    const bw = Math.min(W * (fox ? 0.6 : 0.86), textW + padX * 2);
     const bh = size * 1.6;
-    const bx = (W - bw) / 2;
+    // With the fox standing bottom-right, the caption moves left next to it.
+    const cxCap = fox ? W * 0.05 + bw / 2 : W / 2;
+    const bx = cxCap - bw / 2;
     const by = H * (this.project.aspect === "16:9" ? 0.88 : 0.745) - bh / 2;
     const age = local - (chunk[0]?.start ?? 0);
     const p = easeOutBack(Math.min(1, Math.max(0, age) / 0.16));
-    ctx.translate(W / 2, by + bh / 2);
+    ctx.translate(cxCap, by + bh / 2);
     ctx.scale(0.85 + 0.15 * p, 0.85 + 0.15 * p);
-    ctx.translate(-W / 2, -(by + bh / 2));
+    ctx.translate(-cxCap, -(by + bh / 2));
     stickerCard(ctx, bx, by, bw, bh, { rot: (start / 4) % 2 ? 1.2 : -1.2, r: bh * 0.28, line: Math.max(4, W * 0.006), shadow: Math.max(7, W * 0.009) });
-    ctx.translate(W / 2, by + bh / 2);
+    ctx.translate(cxCap, by + bh / 2);
     ctx.rotate((((start / 4) % 2 ? 1.2 : -1.2) * Math.PI) / 180);
     const fit = Math.min(1, (bw - padX * 2) / textW);
     ctx.scale(fit, fit);
