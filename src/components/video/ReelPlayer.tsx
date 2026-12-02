@@ -1,13 +1,12 @@
 import { Download, Loader2, Pause, Play, RotateCcw, Volume2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { MASCOT_HINT, MascotSelect, useMascot } from "@/components/media/MascotPicker";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/misc";
 import { useCapability } from "@/lib/runtime";
 import type { VideoProject } from "@/lib/types";
-import { safeStorage } from "@/lib/storage";
 import { cn, downloadFile } from "@/lib/utils";
-import { useData } from "@/store/data";
 import { ReelComposer } from "@/lib/video/composer";
 
 /** Live preview + export of a VideoProject. Re-creates the composer when the project changes. */
@@ -19,24 +18,9 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
   const [exporting, setExporting] = useState<number | null>(null);
   const [progressBar, setProgressBar] = useState(true);
   const [watermark, setWatermark] = useState(true);
-  const { media } = useData();
-  const images = useMemo(() => media.filter((m) => m.kind === "image"), [media]);
-  // Same choice as on the Graphics page, so the fox picked there shows up here too.
-  const [mascotId, setMascotId] = useState(() => safeStorage.get("pw-gfx-mascot") ?? "");
-  const mascot = useMemo(() => {
-    if (mascotId === "none") return undefined;
-    return images.find((m) => m.id === mascotId) ?? (mascotId ? undefined : images.find((m) => /li[sš]k|fox|maskot|mascot/i.test(m.name)));
-  }, [images, mascotId]);
-  // Every fox picture in the library becomes a pose (expression) the fox cycles through.
-  const mascotPoses = useMemo(() => {
-    if (!mascot) return [];
-    const others = images.filter((m) => m.id !== mascot.id && /li[sš]k|fox|maskot|mascot/i.test(m.name)).sort((a, b) => a.name.localeCompare(b.name));
-    return [mascot.url, ...others.map((m) => m.url)];
-  }, [images, mascot]);
-  const pickMascot = (id: string) => {
-    setMascotId(id);
-    safeStorage.set("pw-gfx-mascot", id);
-  };
+  // Same fox choice as Graphics and the carousel designer.
+  const fox = useMascot();
+  const mascotPoses = fox.poses;
   const [tts, setTts] = useState<Awaited<ReturnType<typeof useCapability<"tts">>>>(null);
 
   useEffect(() => {
@@ -154,27 +138,9 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} className="accent-[rgb(var(--brand))]" /> Vodoznak
         </label>
-        <label className="flex items-center gap-1.5">
-          Liška
-          <select
-            value={mascotId === "none" ? "none" : mascot?.id ?? ""}
-            onChange={(e) => pickMascot(e.target.value)}
-            className="h-7 max-w-[160px] rounded-md border border-border bg-transparent px-1.5 text-xs text-fg"
-            aria-label="Maskot v rohu videa"
-          >
-            <option value="none">Bez lišky</option>
-            {!mascot && mascotId !== "none" && <option value="">Vyberte z knihovny…</option>}
-            {images.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <MascotSelect state={fox} />
       </div>
-      {!images.length && (
-        <p className="max-w-[420px] text-center text-[11px] text-subtle">Nahrajte lišku (PNG s průhledným pozadím, „liška“ v názvu) do Knihovny — stojí pak v pravém dolním rohu videa. Víc obrázků lišky = střídá výrazy.</p>
-      )}
+      {!fox.images.length && <p className="max-w-[420px] text-center text-[11px] text-subtle">{MASCOT_HINT}</p>}
 
       <div className="flex flex-wrap justify-center gap-2">
         <Button onClick={exportVideo} loading={exporting !== null} disabled={!project.shots.length}>

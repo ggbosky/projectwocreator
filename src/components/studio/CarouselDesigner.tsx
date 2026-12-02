@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, Copy, Download, ImagePlus, LibraryBig, Loader2, Sparkles } from "lucide-react";
+import { MASCOT_HINT, MascotSelect, useMascot } from "@/components/media/MascotPicker";
 import { MediaPicker } from "@/components/media/MediaPicker";
 import { useData } from "@/store/data";
 import { toMediaItem } from "@/lib/media";
@@ -8,144 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { mediaStatus, submitMedia } from "@/lib/ai/service";
 import { env } from "@/lib/env";
-import type { GeneratedContent, Slide } from "@/lib/types";
+import type { GeneratedContent } from "@/lib/types";
 import { cn, copyToClipboard, downloadFile } from "@/lib/utils";
-import { roundRect, wrap } from "@/lib/video/composer";
 
-type Template = "ember" | "clean" | "compare";
-type SlotKey = "bg" | "then" | "now";
-type Images = Record<number, Partial<Record<SlotKey, string>>>;
-
-const W = 1080;
-const H = 1350;
-
-const loaded = new Map<string, HTMLImageElement>();
-function img(url: string, onLoad: () => void) {
-  let i = loaded.get(url);
-  if (!i) {
-    i = new Image();
-    i.crossOrigin = "anonymous";
-    i.onload = onLoad;
-    i.src = url;
-    loaded.set(url, i);
-  }
-  return i.complete && i.naturalWidth ? i : null;
-}
-
-function cover(ctx: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: number, w: number, h: number) {
-  const s = Math.max(w / im.naturalWidth, h / im.naturalHeight);
-  const dw = im.naturalWidth * s;
-  const dh = im.naturalHeight * s;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-  ctx.restore();
-}
-
-function render(ctx: CanvasRenderingContext2D, slide: Slide, total: number, tpl: Template, imgs: Partial<Record<SlotKey, string>>, brand: string, redraw: () => void) {
-  const dark = tpl !== "clean";
-  const accent = "#ff5a0f";
-  const fg = dark ? "#fafafa" : "#09090b";
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = dark ? "#09090b" : "#fafaf9";
-  ctx.fillRect(0, 0, W, H);
-
-  const isCompare = tpl === "compare" && slide.compare;
-  if (isCompare) {
-    const half = H / 2;
-    const thenIm = imgs.then ? img(imgs.then, redraw) : null;
-    const nowIm = imgs.now ? img(imgs.now, redraw) : null;
-    if (thenIm) {
-      cover(ctx, thenIm, 0, 0, W, half);
-      ctx.fillStyle = "rgba(60,40,20,0.25)"; // faded, older look
-      ctx.fillRect(0, 0, W, half);
-    } else {
-      const g = ctx.createLinearGradient(0, 0, W, half);
-      g.addColorStop(0, "#3b3a36");
-      g.addColorStop(1, "#1d1c1a");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, half);
-    }
-    if (nowIm) cover(ctx, nowIm, 0, half, W, half);
-    else {
-      const g = ctx.createLinearGradient(0, half, W, H);
-      g.addColorStop(0, "#ff3d7f");
-      g.addColorStop(1, "#ffb000");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, half, W, half);
-    }
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, half - 4, W, 8);
-    const label = (text: string, y: number, bg: string) => {
-      ctx.font = "italic 900 64px Inter, system-ui, sans-serif";
-      const tw = ctx.measureText(text.toUpperCase()).width;
-      roundRect(ctx, 40, y, tw + 56, 96, 20);
-      ctx.fillStyle = bg;
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.fillText(text.toUpperCase(), 68, y + 70);
-    };
-    label(slide.compare!.thenLabel, 40, "rgba(0,0,0,0.75)");
-    label(slide.compare!.nowLabel, half + 40, accent);
-    // Topic caption across the seam
-    ctx.font = "800 52px Inter, system-ui, sans-serif";
-    const t = slide.headline;
-    const tw = Math.min(W - 120, ctx.measureText(t).width + 64);
-    roundRect(ctx, (W - tw) / 2, half - 48, tw, 96, 48);
-    ctx.fillStyle = "#fff";
-    ctx.fill();
-    ctx.fillStyle = "#09090b";
-    ctx.textAlign = "center";
-    ctx.fillText(wrap(ctx, t, W - 180)[0] ?? t, W / 2, half + 18);
-    ctx.textAlign = "left";
-  } else {
-    const bg = imgs.bg ? img(imgs.bg, redraw) : null;
-    if (bg) {
-      cover(ctx, bg, 0, 0, W, H);
-      const g = ctx.createLinearGradient(0, H * 0.3, 0, H);
-      g.addColorStop(0, "rgba(9,9,11,0.1)");
-      g.addColorStop(1, dark ? "rgba(9,9,11,0.92)" : "rgba(250,250,249,0.95)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    } else if (dark) {
-      const rg = ctx.createRadialGradient(W * 0.8, 0, 0, W * 0.8, 0, W);
-      rg.addColorStop(0, "rgba(255,90,15,0.35)");
-      rg.addColorStop(1, "rgba(255,90,15,0)");
-      ctx.fillStyle = rg;
-      ctx.fillRect(0, 0, W, H);
-    }
-    const first = slide.index === 1;
-    const size = first ? 104 : 76;
-    ctx.fillStyle = fg;
-    ctx.font = `800 ${size}px Inter, system-ui, sans-serif`;
-    const lines = wrap(ctx, slide.headline, W - 160);
-    const blockTop = bg ? H - 140 - lines.length * size * 1.08 - 260 : first ? H * 0.32 : 220;
-    lines.forEach((l, i) => ctx.fillText(l, 80, blockTop + i * size * 1.08));
-    // accent underline
-    ctx.fillStyle = accent;
-    ctx.fillRect(80, blockTop + lines.length * size * 1.08 - size * 0.55, 140, 12);
-    ctx.font = "500 44px Inter, system-ui, sans-serif";
-    ctx.fillStyle = dark ? "rgba(250,250,250,0.78)" : "rgba(9,9,11,0.72)";
-    const bodyLines = slide.body.split("\n").flatMap((p) => wrap(ctx, p, W - 160));
-    bodyLines.slice(0, 9).forEach((l, i) => ctx.fillText(l, 80, blockTop + lines.length * size * 1.08 + 60 + i * 60));
-  }
-
-  // Footer: brand + pager + swipe hint
-  ctx.font = "700 34px Inter, system-ui, sans-serif";
-  ctx.fillStyle = isCompare ? "#fff" : fg;
-  ctx.fillText(brand, 80, H - 70);
-  ctx.textAlign = "right";
-  ctx.fillStyle = isCompare ? "rgba(255,255,255,0.85)" : dark ? "rgba(250,250,250,0.6)" : "rgba(9,9,11,0.55)";
-  ctx.fillText(`${slide.index}/${total}${slide.index < total ? "  →" : ""}`, W - 80, H - 70);
-  ctx.textAlign = "left";
-}
+import { type Images, renderCarouselSlide, type SlotKey, type Template, H, W } from "@/lib/graphics/carousel";
 
 export function CarouselDesigner({ open, onOpenChange, output, brandName }: { open: boolean; onOpenChange: (o: boolean) => void; output: GeneratedContent; brandName: string }) {
   const slides = output.slides;
   const hasCompare = slides.some((s) => s.compare);
-  const [tpl, setTpl] = useState<Template>(hasCompare ? "compare" : "ember");
+  const [tpl, setTpl] = useState<Template>(hasCompare ? "compare" : "paper");
+  const fox = useMascot();
   const [i, setI] = useState(0);
   const [images, setImages] = useState<Images>({});
   const [busySlot, setBusySlot] = useState<string | null>(null);
@@ -161,7 +34,7 @@ export function CarouselDesigner({ open, onOpenChange, output, brandName }: { op
   useEffect(() => {
     if (open) {
       setI(0);
-      setTpl(hasCompare ? "compare" : "ember");
+      setTpl(hasCompare ? "compare" : "paper");
     }
   }, [open, hasCompare]);
 
@@ -172,8 +45,8 @@ export function CarouselDesigner({ open, onOpenChange, output, brandName }: { op
     c.width = W;
     c.height = H;
     const ctx = c.getContext("2d")!;
-    render(ctx, slide, slides.length, tpl, images[slide.index] ?? {}, brandName, redraw);
-  }, [i, tpl, images, slides, brandName, tick, redraw, open]);
+    renderCarouselSlide(ctx, slide, slides.length, tpl, images[slide.index] ?? {}, brandName, redraw, fox.poses);
+  }, [i, tpl, images, slides, brandName, tick, redraw, open, fox.poses]);
 
   const slide = slides[i];
   if (!slide) return null;
@@ -219,7 +92,7 @@ export function CarouselDesigner({ open, onOpenChange, output, brandName }: { op
       const ctx = c.getContext("2d")!;
       let saved = 0;
       for (const s of slides) {
-        render(ctx, s, slides.length, tpl, images[s.index] ?? {}, brandName, () => undefined);
+        renderCarouselSlide(ctx, s, slides.length, tpl, images[s.index] ?? {}, brandName, () => undefined, fox.poses);
         const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
         if (!blob) throw new Error("Obrázek se nepodařilo vytvořit (zablokovaný obrázek bez CORS?)");
         const name = `slide-${String(s.index).padStart(2, "0")}.png`;
@@ -265,14 +138,18 @@ export function CarouselDesigner({ open, onOpenChange, output, brandName }: { op
         <div className="space-y-4">
           <div>
             <div className="label mb-2">Šablona</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(["ember", "clean", "compare"] as Template[]).map((t) => (
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["paper", "ember", "clean", "compare"] as Template[]).map((t) => (
                 <button key={t} onClick={() => setTpl(t)} className={cn("rounded-lg border px-2 py-2 text-xs font-medium", tpl === t ? "border-brand/60 bg-brand/10" : "border-border text-muted")}>
-                  {t === "ember" ? "Tmavá" : t === "clean" ? "Světlá" : "Tehdy/dnes"}
+                  {t === "paper" ? "Papír (nálepky)" : t === "ember" ? "Tmavá" : t === "clean" ? "Světlá" : "Tehdy/dnes"}
                 </button>
               ))}
             </div>
             {tpl === "compare" && !slide.compare && <p className="mt-2 text-xs text-subtle">Tento slide nemá dvojici tehdy/dnes — zobrazí se klasicky.</p>}
+          </div>
+          <div className="space-y-1.5 rounded-xl border border-border p-3 text-xs text-muted">
+            <MascotSelect state={fox} label="Liška na slidech" />
+            {!fox.images.length && <p className="text-[11px] text-subtle">{MASCOT_HINT}</p>}
           </div>
           {slots.map((s) => (
             <div key={s.key} className="space-y-2 rounded-xl border border-border p-3">
