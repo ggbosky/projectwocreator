@@ -3,12 +3,14 @@ import { Camera, Clapperboard, Film, Hash, Layers, MessageSquareText, Mic, Palet
 import { Button } from "@/components/ui/button";
 import { useData } from "@/store/data";
 import { CarouselDesigner } from "./CarouselDesigner";
-import { useEffect, useState, type ReactNode } from "react";
+import { MASCOT_HINT, MascotSelect, useMascot } from "@/components/media/MascotPicker";
+import { renderCarouselSlide, H as SLIDE_H, W as SLIDE_W } from "@/lib/graphics/carousel";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { CopyButton } from "@/components/ui/misc";
 import { SegmentedTabs } from "@/components/ui/tabs";
 import { captionText, hooksText, postText, scriptText, slidesText, visualText } from "@/lib/exportText";
-import type { GeneratedContent } from "@/lib/types";
+import type { GeneratedContent, Slide } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type View = "hooks" | "script" | "visual" | "slides" | "post" | "caption";
@@ -27,6 +29,7 @@ export function OutputView({ output }: { output: GeneratedContent }) {
   const [view, setView] = useState<View>(isText ? "post" : "hooks");
   const [designer, setDesigner] = useState(false);
   const brandName = useData((s) => s.brand.name);
+  const fox = useMascot();
   useEffect(() => setView(isText ? "post" : "hooks"), [output, isText]);
 
   return (
@@ -106,9 +109,13 @@ export function OutputView({ output }: { output: GeneratedContent }) {
 
         {view === "slides" && (
           <Block title={`Karusel · ${output.slides.length} slidů`} copy={slidesText(output)}>
-            <Button size="sm" className="mb-3" onClick={() => setDesigner(true)}>
-              <Palette /> Navrhnout grafiku slidů
-            </Button>
+            <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-muted">
+              <Button size="sm" onClick={() => setDesigner(true)}>
+                <Palette /> Navrhnout grafiku slidů
+              </Button>
+              <MascotSelect state={fox} />
+            </div>
+            {!fox.images.length && <p className="mb-3 text-[11px] text-subtle">{MASCOT_HINT}</p>}
             <CarouselDesigner open={designer} onOpenChange={setDesigner} output={output} brandName={brandName} />
             <div className="no-scrollbar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
               {output.slides.map((s, i) => (
@@ -117,23 +124,13 @@ export function OutputView({ output }: { output: GeneratedContent }) {
                   initial={{ opacity: 0, scale: 0.96 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: i * 0.05 }}
-                  className={cn(
-                    "flex aspect-[4/5] w-56 shrink-0 snap-start flex-col rounded-2xl border p-4",
-                    i === 0 ? "border-brand/50 bg-gradient-to-br from-brand/25 via-surface to-surface" : "border-border bg-elevated/50",
-                  )}
+                  className="relative w-56 shrink-0 snap-start"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] text-subtle">{s.index}/{output.slides.length}</span>
+                  <SlideThumb slide={s} total={output.slides.length} brand={brandName} poses={fox.poses} />
+                  <div className="absolute right-1.5 top-1.5 rounded-md bg-white/80 backdrop-blur">
                     <CopyButton text={`${s.headline}\n${s.body}`} label={`Slide ${s.index} zkopírován`} />
                   </div>
-                  <h4 className={cn("mt-2 font-bold leading-tight", i === 0 ? "text-xl" : "text-base")}>{s.headline}</h4>
-                  <p className="mt-2 whitespace-pre-line text-xs text-muted">{s.body}</p>
-                  {s.compare && (
-                    <p className="mt-2 rounded-lg bg-brand/10 px-2 py-1 text-[10px] font-semibold text-brand">
-                      {s.compare.thenLabel} ⟷ {s.compare.nowLabel}
-                    </p>
-                  )}
-                  <p className="mt-auto border-t border-border/70 pt-2 text-[10px] text-subtle">🎨 {s.visual}</p>
+                  <p className="mt-1.5 line-clamp-2 text-[10px] text-subtle">🎨 {s.visual}</p>
                 </motion.div>
               ))}
             </div>
@@ -213,4 +210,18 @@ function List({ title, icon, items }: { title: string; icon: ReactNode; items: s
       </ul>
     </div>
   );
+}
+
+/** Live thumbnail of a carousel slide in the paper template, fox included. */
+function SlideThumb({ slide, total, brand, poses }: { slide: Slide; total: number; brand: string; poses: string[] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [tick, redraw] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    c.width = SLIDE_W;
+    c.height = SLIDE_H;
+    renderCarouselSlide(c.getContext("2d")!, slide, total, "paper", {}, brand, redraw, poses);
+  }, [slide, total, brand, poses, tick]);
+  return <canvas ref={ref} className="aspect-[4/5] w-full rounded-2xl border border-border shadow-sm" />;
 }

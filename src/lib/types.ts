@@ -278,6 +278,8 @@ export interface MediaItem {
   source: "upload" | "graphic" | "ai_svg" | "ai_api" | "recording";
   /** False for session-only object URLs (plain demo without storage). */
   persistent: boolean;
+  /** Demo mode: key of the file in IndexedDB; the blob URL is recreated on load. */
+  localKey?: string;
   tags: string[];
   createdAt: string;
 }

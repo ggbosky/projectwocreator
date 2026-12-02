@@ -14,16 +14,24 @@ export const W = 1080;
 export const H = 1350;
 
 const loaded = new Map<string, HTMLImageElement>();
+const waiting = new Map<string, Set<() => void>>();
+/** Cached image; every canvas that asked for it before it loaded gets redrawn once it does. */
 function img(url: string, onLoad: () => void) {
   let i = loaded.get(url);
   if (!i) {
     i = new Image();
     i.crossOrigin = "anonymous";
-    i.onload = onLoad;
+    i.onload = () => {
+      waiting.get(url)?.forEach((f) => f());
+      waiting.delete(url);
+    };
     i.src = url;
     loaded.set(url, i);
   }
-  return i.complete && i.naturalWidth ? i : null;
+  if (i.complete && i.naturalWidth) return i;
+  if (!waiting.has(url)) waiting.set(url, new Set());
+  waiting.get(url)!.add(onLoad);
+  return null;
 }
 
 function cover(ctx: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: number, w: number, h: number) {
