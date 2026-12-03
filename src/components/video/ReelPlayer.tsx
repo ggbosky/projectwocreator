@@ -28,7 +28,7 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
   }, []);
 
   // Rebuild whenever anything visual changes; keep the playhead.
-  const key = JSON.stringify([project.shots.map((s) => [s.id, s.duration, s.onScreenText, s.voiceover, s.transition, s.videoUrl, s.imageUrl, s.description]), project.style, project.aspect, project.captionStyle, project.hookText, project.musicUrl, project.voiceoverUrl, progressBar, watermark, mascotPoses.join("|")]);
+  const key = JSON.stringify([project.shots.map((s) => [s.id, s.duration, s.onScreenText, s.voiceover, s.transition, s.videoUrl, s.imageUrl, s.description, s.voiceUrl, s.voiceOffset, s.voiceDuration]), project.style, project.aspect, project.captionStyle, project.hookText, project.musicUrl, project.voiceoverUrl, progressBar, watermark, mascotPoses.join("|")]);
   useEffect(() => {
     if (!canvasRef.current) return;
     const c = new ReelComposer(canvasRef.current, project, { brandName, showProgress: progressBar, watermark, mascotUrls: mascotPoses });

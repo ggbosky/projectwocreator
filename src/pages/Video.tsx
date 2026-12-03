@@ -19,6 +19,7 @@ import { toMediaItem } from "@/lib/media";
 import type { CaptionStyle, GeneratedContent, Shot, VideoProject, VideoStyle } from "@/lib/types";
 import { cn, copyToClipboard, uid } from "@/lib/utils";
 import { API_MODELS, EXTERNAL_TOOLS } from "@/lib/video/providers";
+import { DEFAULT_GEMINI_VOICE, geminiSpeak, hasGeminiVoice } from "@/lib/video/geminiVoice";
 import { useData } from "@/store/data";
 
 const CAPTIONS: Record<CaptionStyle, string> = {
@@ -155,6 +156,35 @@ export default function VideoPage() {
     }
   };
 
+  const [voicing, setVoicing] = useState(false);
+  /** Voices every shot with Gemini TTS (Puck) and stretches shots that are shorter than their line. */
+  const voiceWithGemini = async () => {
+    if (!project) return;
+    if (!hasGeminiVoice()) return toast.error("Chybí Gemini klíč", { description: "Vložte ho v Nastavení → Gemini klíč (ukládá se jen v tomto prohlížeči)." });
+    setVoicing(true);
+    const tid = toast.loading("Namlouvám hlasem Puck…");
+    try {
+      const shots: Shot[] = [];
+      for (const [i, s] of project.shots.entries()) {
+        if (!s.voiceover.trim()) {
+          shots.push({ ...s, voiceUrl: undefined, voiceOffset: undefined, voiceDuration: undefined, words: undefined });
+          continue;
+        }
+        toast.loading(`Namlouvám hlasem Puck… ${i + 1}/${project.shots.length}`, { id: tid });
+        const { blob, duration } = await geminiSpeak(s.voiceover, DEFAULT_GEMINI_VOICE);
+        const [item] = await addMedia([await toMediaItem(blob, `hlas-puck-${i + 1}.wav`, "recording", ["voiceover"])]);
+        const need = Math.ceil((duration + 0.45) * 2) / 2;
+        shots.push({ ...s, voiceUrl: item.url, voiceOffset: 0, voiceDuration: duration, words: undefined, duration: Math.max(s.duration, need) });
+      }
+      await update({ shots, voiceoverUrl: undefined });
+      toast.success("Hlas Puck přidán ke všem záběrům", { id: tid });
+    } catch (e) {
+      toast.error((e as Error).message, { id: tid });
+    } finally {
+      setVoicing(false);
+    }
+  };
+
   const total = project?.shots.reduce((a, s) => a + s.duration, 0) ?? 0;
 
   return (
@@ -270,6 +300,9 @@ export default function VideoPage() {
                   <div className="flex flex-wrap items-center gap-2 2xl:justify-end">
                     <AudioButton label={project.musicUrl ? "Vyměnit hudbu" : "Nahrát hudbu"} icon={<Music />} onFile={(f) => uploadAudio("musicUrl", f)} />
                     <AudioButton label={project.voiceoverUrl ? "Vyměnit voiceover" : "Nahrát voiceover"} icon={<Mic />} onFile={(f) => uploadAudio("voiceoverUrl", f)} />
+                    <Button size="sm" variant="outline" onClick={() => void voiceWithGemini()} loading={voicing} title="Google Gemini TTS, hlas Puck (Gemini klíč z Nastavení)">
+                      <Mic /> Namluvit hlasem Puck
+                    </Button>
                   </div>
                 </div>
 
