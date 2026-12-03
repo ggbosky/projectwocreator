@@ -547,27 +547,7 @@ export class ReelComposer {
     const accent = PALETTES[this.project.style][2];
     const p = easeOut(Math.min(1, local / 0.6));
     if (this.sticker) {
-      const boxW = W * 0.78;
-      const boxH = H * 0.22;
-      const x = (W - boxW) / 2;
-      const y = H * 0.4 + (1 - p) * 40;
-      ctx.save();
-      ctx.globalAlpha = p;
-      stickerCard(ctx, x, y, boxW, boxH, {
-        rot: index % 2 ? 1.8 : -1.8,
-        r: W * 0.03,
-        inner: (ix, iy, iw) => {
-          ctx.fillStyle = PAPER.orange;
-          ctx.font = `800 ${Math.round(W * 0.026)}px ${FONT}`;
-          ctx.fillText(`ZÁBĚR ${index + 1} · ${shot.camera || "kamera"}`.toUpperCase(), ix + 40, iy + 70);
-          ctx.fillStyle = PAPER.ink;
-          ctx.font = `600 ${Math.round(W * 0.03)}px ${FONT}`;
-          wrap(ctx, shot.description || "Popis záběru", iw - 80)
-            .slice(0, 3)
-            .forEach((line, i) => ctx.fillText(line, ix + 40, iy + 130 + i * W * 0.042));
-        },
-      });
-      ctx.restore();
+      this.stickerBeat(shot, local);
       return;
     }
     ctx.save();
@@ -591,6 +571,71 @@ export class ReelComposer {
       .slice(0, 3)
       .forEach((line, i) => ctx.fillText(line, x + 40, y + 130 + i * W * 0.042));
     ctx.restore();
+  }
+
+  /**
+   * Sticker look, shot without a clip: the beat's points pop in one after another
+   * as numbered sticker cards (the active one orange and wiggling), so the frame
+   * keeps moving for the whole shot instead of showing a still placeholder.
+   */
+  private stickerBeat(shot: Shot, local: number) {
+    const { ctx, width: W, height: H } = this;
+    const items = beatItems(shot);
+    const n = items.length;
+    const per = shot.duration / n;
+    const cur = Math.min(n - 1, Math.floor(local / per));
+    const cardW = W * (this.hasMascot ? 0.7 : 0.8);
+    const cardH = H * 0.082;
+    const gap = H * 0.022;
+    const top = H * 0.46 - (n * (cardH + gap) - gap) / 2;
+    const x0 = W * 0.08;
+    items.forEach((text, i) => {
+      const since = local - i * per;
+      if (since < 0) return;
+      const pop = Math.min(1, since / 0.35);
+      const s = easeOutBack(pop);
+      const active = i === cur;
+      const wig = active ? Math.sin(local * 5) * 1.2 : 0;
+      const y = top + i * (cardH + gap);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, pop * 1.6) * (active ? 1 : 0.92);
+      ctx.translate(x0 + cardW / 2, y + cardH / 2);
+      ctx.scale(s, s);
+      ctx.translate(-(x0 + cardW / 2), -(y + cardH / 2));
+      stickerCard(ctx, x0, y, cardW, cardH, {
+        rot: (i % 2 ? 1.6 : -1.6) + wig,
+        r: cardH * 0.28,
+        fill: active ? PAPER.orange : PAPER.card,
+        inner: (ix, iy, iw, ih) => {
+          // Number badge.
+          const r = ih * 0.3;
+          const bx = ix + ih * 0.5;
+          const by = iy + ih / 2;
+          ctx.beginPath();
+          ctx.arc(bx, by, r, 0, Math.PI * 2);
+          ctx.fillStyle = active ? PAPER.card : PAPER.ink;
+          ctx.fill();
+          ctx.fillStyle = active ? PAPER.orange : PAPER.card;
+          ctx.font = `900 ${Math.round(r * 1.15)}px ${FONT}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(i + 1), bx, by + r * 0.06);
+          // Text, shrunk to fit.
+          const tx = ix + ih * 0.95;
+          const maxW = iw - (tx - ix) - ih * 0.3;
+          let size = Math.round(ih * 0.42);
+          ctx.font = `900 ${size}px ${FONT}`;
+          while (size > 18 && ctx.measureText(text).width > maxW) {
+            size -= 2;
+            ctx.font = `900 ${size}px ${FONT}`;
+          }
+          ctx.textAlign = "left";
+          ctx.fillStyle = active ? PAPER.card : PAPER.ink;
+          ctx.fillText(text, tx, by + size * 0.04);
+        },
+      });
+      ctx.restore();
+    });
   }
 
   /** Headline of the beat. `*word*` marks the single emphasised word. */
@@ -875,6 +920,27 @@ function layoutTokens(ctx: CanvasRenderingContext2D, tokens: Token[], maxW: numb
 function isKeyWord(w: string) {
   const clean = w.replace(/[^\p{L}\p{N}]/gu, "");
   return /\d/.test(clean) || clean.length >= 8;
+}
+
+/** Points of a beat for the sticker motion graphic: "A · B · C" in the on-screen
+ * text, otherwise up to three short phrases from the voiceover. */
+function beatItems(shot: Shot): string[] {
+  const clean = (x: string) => x.replace(/\*/g, "").trim();
+  const parts = clean(shot.onScreenText || "").split(/\s*[·•|\/]\s*|\s*,\s*/).filter(Boolean);
+  if (parts.length >= 2) {
+    // "Chyba #1 · #2 · #3" → "Chyba #1", "Chyba #2", "Chyba #3"
+    const m = parts[0].match(/^(.*\S)\s+(#?\d+)$/);
+    return parts.slice(0, 5).map((p, i) => (i > 0 && m && /^#?\d+$/.test(p) ? `${m[1]} ${p}` : p));
+  }
+  const phrases = clean(shot.voiceover || "")
+    .split(/[.!?…;:—–]+|,\s+/)
+    .map((p) => {
+      const w = p.trim().split(/\s+/);
+      return w.length > 6 ? `${w.slice(0, 6).join(" ")}…` : w.join(" ");
+    })
+    .filter((p) => p.length > 3);
+  if (phrases.length) return phrases.slice(0, 3);
+  return [clean(shot.onScreenText) || shot.description || "…"];
 }
 
 function easeOut(x: number) {
