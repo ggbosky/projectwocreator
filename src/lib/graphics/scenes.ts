@@ -218,9 +218,10 @@ function screenshot(c: Ctx, url: string | undefined, x: number, y: number, w: nu
 
 function phoneFrame(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.55)";
-  ctx.shadowBlur = 60;
-  ctx.shadowOffsetY = 30;
+  // Hard offset shadow instead of a 60 px shadowBlur (slow when recording).
+  rr(ctx, x - w * 0.045 + w * 0.025, y - w * 0.045 + w * 0.05, w * 1.09, h + w * 0.09, w * 0.16);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fill();
   rr(ctx, x - w * 0.045, y - w * 0.045, w * 1.09, h + w * 0.09, w * 0.16);
   ctx.fillStyle = "#111114";
   ctx.fill();
@@ -262,9 +263,9 @@ function browser(c: Ctx, p: SceneParams, pal: ReturnType<typeof palette>) {
   const y = H * top + W * 0.05;
   const bh = Math.min(H * 0.92 - y, bw * 1.3);
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.5)";
-  ctx.shadowBlur = 50;
-  ctx.shadowOffsetY = 24;
+  rr(ctx, x + 14, y + 24, bw, bh, 28);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fill();
   rr(ctx, x, y, bw, bh, 28);
   ctx.fillStyle = "#27272a";
   ctx.fill();
@@ -310,9 +311,10 @@ function compare(c: Ctx, p: SceneParams, pal: ReturnType<typeof palette>) {
   ctx.save();
   rr(ctx, x, y0, w, half - 8, 24);
   ctx.clip();
-  ctx.filter = "grayscale(0.7) sepia(0.35) contrast(0.9)";
   screenshot(c, p.media, x, y0, w, half, 0, "Web 2014");
-  ctx.filter = "none";
+  // Faded "old" look without ctx.filter (CPU-bound while recording → frozen export).
+  ctx.fillStyle = "rgba(196,178,150,0.42)";
+  ctx.fillRect(x, y0, w, half);
   ctx.restore();
   // "now" — wipes in
   const reveal = ease((t - 0.6) / 0.8);

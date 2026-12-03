@@ -368,10 +368,8 @@ export class ReelComposer {
       ctx.scale(s, s);
       ctx.translate(-W / 2, -H / 2);
     }
-    if (tr === "whip" && k < 1) {
-      ctx.translate(W * (1 - easeOut(k)) * 0.6, 0);
-      ctx.filter = `blur(${Math.round((1 - k) * 18)}px)`;
-    }
+    // No ctx.filter blur here: it falls back to the CPU while recording and stalls the export.
+    if (tr === "whip" && k < 1) ctx.translate(W * (1 - easeOut(k)) * 0.6, 0);
     if (tr === "slide" && k < 1) ctx.translate(0, H * (1 - easeOut(k)) * 0.35);
     // Gentle push-in on every beat keeps the frame alive.
     const push = 1 + 0.035 * Math.min(1, local / Math.max(shot.duration, 0.5));
