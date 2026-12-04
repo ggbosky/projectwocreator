@@ -18,7 +18,8 @@ export const hasGeminiVoice = () => Boolean(geminiKey());
 export async function geminiSpeak(text: string, voice = DEFAULT_GEMINI_VOICE): Promise<{ blob: Blob; duration: number }> {
   const key = geminiKey();
   if (!key) throw new Error("Chybí Gemini klíč — vložte ho v Nastavení (Gemini klíč pro Virální potenciál).");
-  const prompt = `Přečti česky, přirozeně, svižně a přátelsky jako tvůrce krátkých videí na sociálních sítích:\n${text}`;
+  // Only the line itself: TTS models read any instruction prefix aloud.
+  const prompt = text.trim();
   let lastErr = "";
   for (const model of MODELS) {
     const r = await fetch(`${API}/${model}:generateContent`, {
