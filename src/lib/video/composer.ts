@@ -63,6 +63,8 @@ export class ReelComposer {
   private voiceover?: HTMLAudioElement;
   private musicGain?: GainNode;
   private audioCtx?: AudioContext;
+  // A media element can be wired into Web Audio only once, so repeat exports reuse its node.
+  private audioSources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
   private exporting = false;
   onTime?: (t: number) => void;
   onEnd?: () => void;
@@ -285,7 +287,15 @@ export class ReelComposer {
     const tracks = [...stream.getVideoTracks()];
     const voices = [...this.media.values()].map((m) => m.voice).filter((v): v is HTMLAudioElement => Boolean(v));
     if (this.music || this.voiceover || voices.length) {
-      const ac = (this.audioCtx = new AudioContext());
+      const ac = (this.audioCtx ??= new AudioContext());
+      void ac.resume();
+      const source = (el: HTMLMediaElement) => {
+        let node = this.audioSources.get(el);
+        if (!node) this.audioSources.set(el, (node = ac.createMediaElementSource(el)));
+        node.disconnect();
+        return node;
+      };
+      this.musicGain?.disconnect();
       const dest = ac.createMediaStreamDestination();
       // Voice bus with gentle compression so levels stay even across clips.
       const comp = ac.createDynamicsCompressor();
@@ -294,14 +304,12 @@ export class ReelComposer {
       comp.connect(dest);
       comp.connect(ac.destination);
       for (const v of [...voices, ...(this.voiceover ? [this.voiceover] : [])]) {
-        const src = ac.createMediaElementSource(v);
-        src.connect(comp);
+        source(v).connect(comp);
       }
       if (this.music) {
         this.musicGain = ac.createGain();
         this.musicGain.gain.value = this.musicVolume();
-        const src = ac.createMediaElementSource(this.music);
-        src.connect(this.musicGain);
+        source(this.music).connect(this.musicGain);
         this.musicGain.connect(dest);
         this.musicGain.connect(ac.destination);
       }
