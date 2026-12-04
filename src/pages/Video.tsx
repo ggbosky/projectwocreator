@@ -173,8 +173,9 @@ export default function VideoPage() {
         toast.loading(`Namlouvám hlasem Puck… ${i + 1}/${project.shots.length}`, { id: tid });
         const { blob, duration } = await geminiSpeak(s.voiceover, DEFAULT_GEMINI_VOICE);
         const [item] = await addMedia([await toMediaItem(blob, `hlas-puck-${i + 1}.wav`, "recording", ["voiceover"])]);
+        // Fit the shot to its line (plus a short breath), so re-voicing can also shorten it.
         const need = Math.ceil((duration + 0.45) * 2) / 2;
-        shots.push({ ...s, voiceUrl: item.url, voiceOffset: 0, voiceDuration: duration, words: undefined, duration: Math.max(s.duration, need) });
+        shots.push({ ...s, voiceUrl: item.url, voiceOffset: 0, voiceDuration: duration, words: undefined, duration: Math.max(3.5, need) });
       }
       await update({ shots, voiceoverUrl: undefined });
       toast.success("Hlas Puck přidán ke všem záběrům", { id: tid });
