@@ -8,6 +8,7 @@
 import { drawScene } from "@/lib/graphics/scenes";
 import type { CaptionStyle, Shot, VideoProject, VideoStyle, WordTiming } from "@/lib/types";
 import { shotWords } from "./speech";
+import { drawMascot, drawPaper, PAPER, stickerCard, underline } from "./paper";
 
 export const ASPECT_SIZE: Record<VideoProject["aspect"], [number, number]> = {
   "9:16": [1080, 1920],
@@ -16,6 +17,7 @@ export const ASPECT_SIZE: Record<VideoProject["aspect"], [number, number]> = {
 };
 
 const PALETTES: Record<VideoStyle, [string, string, string]> = {
+  sticker: [PAPER.bg, PAPER.bg2, PAPER.orange],
   ugc: ["#1f1410", "#3a2418", "#ff7a3d"],
   cinematic: ["#06131a", "#0f2a33", "#ff8c42"],
   meme_edit: ["#1b0b2e", "#4a148c", "#ffd400"],
@@ -40,6 +42,8 @@ export interface ComposerOptions {
   brandName: string;
   showProgress: boolean;
   watermark: boolean;
+  /** Mascot poses (the Project Two fox, PNGs with transparency) standing in the bottom-right corner. */
+  mascotUrls?: string[];
 }
 
 export class ReelComposer {
@@ -59,6 +63,8 @@ export class ReelComposer {
   private voiceover?: HTMLAudioElement;
   private musicGain?: GainNode;
   private audioCtx?: AudioContext;
+  // A media element can be wired into Web Audio only once, so repeat exports reuse its node.
+  private audioSources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
   private exporting = false;
   onTime?: (t: number) => void;
   onEnd?: () => void;
@@ -281,7 +287,15 @@ export class ReelComposer {
     const tracks = [...stream.getVideoTracks()];
     const voices = [...this.media.values()].map((m) => m.voice).filter((v): v is HTMLAudioElement => Boolean(v));
     if (this.music || this.voiceover || voices.length) {
-      const ac = (this.audioCtx = new AudioContext());
+      const ac = (this.audioCtx ??= new AudioContext());
+      void ac.resume();
+      const source = (el: HTMLMediaElement) => {
+        let node = this.audioSources.get(el);
+        if (!node) this.audioSources.set(el, (node = ac.createMediaElementSource(el)));
+        node.disconnect();
+        return node;
+      };
+      this.musicGain?.disconnect();
       const dest = ac.createMediaStreamDestination();
       // Voice bus with gentle compression so levels stay even across clips.
       const comp = ac.createDynamicsCompressor();
@@ -290,14 +304,12 @@ export class ReelComposer {
       comp.connect(dest);
       comp.connect(ac.destination);
       for (const v of [...voices, ...(this.voiceover ? [this.voiceover] : [])]) {
-        const src = ac.createMediaElementSource(v);
-        src.connect(comp);
+        source(v).connect(comp);
       }
       if (this.music) {
         this.musicGain = ac.createGain();
         this.musicGain.gain.value = this.musicVolume();
-        const src = ac.createMediaElementSource(this.music);
-        src.connect(this.musicGain);
+        source(this.music).connect(this.musicGain);
         this.musicGain.connect(dest);
         this.musicGain.connect(ac.destination);
       }
@@ -364,10 +376,8 @@ export class ReelComposer {
       ctx.scale(s, s);
       ctx.translate(-W / 2, -H / 2);
     }
-    if (tr === "whip" && k < 1) {
-      ctx.translate(W * (1 - easeOut(k)) * 0.6, 0);
-      ctx.filter = `blur(${Math.round((1 - k) * 18)}px)`;
-    }
+    // No ctx.filter blur here: it falls back to the CPU while recording and stalls the export.
+    if (tr === "whip" && k < 1) ctx.translate(W * (1 - easeOut(k)) * 0.6, 0);
     if (tr === "slide" && k < 1) ctx.translate(0, H * (1 - easeOut(k)) * 0.35);
     // Gentle push-in on every beat keeps the frame alive.
     const push = 1 + 0.035 * Math.min(1, local / Math.max(shot.duration, 0.5));
@@ -385,6 +395,7 @@ export class ReelComposer {
     }
 
     this.overlayText(shot, index, local);
+    this.mascot(t, local, index);
     this.subtitles(shot, local);
     if (this.opts.showProgress) this.progress(t);
     if (this.opts.watermark) this.watermark();
@@ -405,9 +416,20 @@ export class ReelComposer {
 
   private drawShot(shot: Shot, index: number, local: number, t: number) {
     const m = this.media.get(shot.id);
+    const sticker = this.sticker;
     if (shot.scene && !shot.videoUrl && !shot.imageUrl) {
-      drawScene(this.ctx, this.width, this.height, shot.scene, local, shot.duration, this.getImage, this.opts.brandName);
+      const scene = sticker && shot.scene.type !== "meme" ? { ...shot.scene, theme: "paper" as const } : shot.scene;
+      drawScene(this.ctx, this.width, this.height, scene, local, shot.duration, this.getImage, this.opts.brandName, this.sceneBox);
       return;
+    }
+    if (sticker) {
+      const v = m?.video && m.video.readyState >= 2 ? m.video : undefined;
+      const im = m?.image && m.image.complete && m.image.naturalWidth ? m.image : undefined;
+      if (v || im) {
+        drawPaper(this.ctx, this.width, this.height, t, index);
+        this.stickerMedia(v ?? im!, v ? v.videoWidth : im!.naturalWidth, v ? v.videoHeight : im!.naturalHeight, index, local, shot.duration, !v);
+        return;
+      }
     }
     const v = m?.video;
     if (v && v.readyState >= 2) {
@@ -422,6 +444,61 @@ export class ReelComposer {
     }
     this.background(t, index);
     this.motionGraphic(shot, index, local);
+  }
+
+  /**
+   * Instagram / TikTok safe zone for a 9:16 reel: the app's header covers the top ~12 %,
+   * caption + username + audio the bottom ~22 % and the like/comment/share column
+   * the right ~12 % of the lower half. Everything that matters stays inside.
+   */
+  private get reel() {
+    return this.height / this.width > 1.5;
+  }
+
+  private get sceneBox() {
+    const { width: W, height: H } = this;
+    return this.reel ? { x: W * 0.06, y: H * 0.12, w: W * 0.86, h: H * 0.475 } : undefined;
+  }
+
+  private get sticker() {
+    return this.project.style === "sticker";
+  }
+
+  /** Sticker look: the clip sits in a tilted white card with a hard shadow instead of filling the frame. */
+  private stickerMedia(src: CanvasImageSource, w: number, h: number, index: number, local: number, dur: number, kenBurns: boolean) {
+    const { ctx, width: W, height: H } = this;
+    const portrait = H > W;
+    const bw = W * (portrait ? 0.76 : 0.42);
+    const bh = H * (portrait ? 0.33 : 0.55);
+    const bx = (W - bw) / 2;
+    const by = H * (portrait ? 0.245 : 0.27);
+    const pop = easeOutBack(Math.min(1, local / 0.35));
+    ctx.save();
+    ctx.translate(W / 2, by + bh / 2);
+    ctx.scale(0.86 + 0.14 * pop, 0.86 + 0.14 * pop);
+    ctx.translate(-W / 2, -(by + bh / 2));
+    stickerCard(ctx, bx, by, bw, bh, {
+      rot: index % 2 ? 2.2 : -2.2,
+      r: W * 0.035,
+      inner: (x, y, iw, ih) => {
+        const scale = Math.max(iw / w, ih / h) * (kenBurns ? 1 + 0.08 * (local / Math.max(dur, 0.1)) : 1);
+        ctx.drawImage(src, x + (iw - w * scale) / 2, y + (ih - h * scale) / 2, w * scale, h * scale);
+      },
+    });
+    ctx.restore();
+  }
+
+  private get hasMascot() {
+    return Boolean(this.opts.mascotUrls?.length);
+  }
+
+  private mascot(t: number, local: number, index: number) {
+    const urls = this.opts.mascotUrls ?? [];
+    const poses = urls.map((u) => this.getImage(u)).filter((x): x is HTMLImageElement => Boolean(x));
+    // In a reel the fox stays left of the action buttons, smaller and lifted so its face sits above the caption.
+    const { width: W, height: H } = this;
+    if (this.reel) drawMascot(this.ctx, poses, W, H, t, local, index, 0.8, W * 0.87, H * 0.065);
+    else drawMascot(this.ctx, poses, W, H, t, local, index);
   }
 
   /** Draws media covering the frame; stills get a slow Ken Burns push. */
@@ -461,6 +538,10 @@ export class ReelComposer {
 
   private background(t: number, index: number) {
     const { ctx, width: W, height: H } = this;
+    if (this.sticker) {
+      drawPaper(ctx, W, H, t, index);
+      return;
+    }
     const [a, b, c] = PALETTES[this.project.style];
     const g = ctx.createLinearGradient(0, 0, W, H);
     g.addColorStop(0, a);
@@ -488,6 +569,10 @@ export class ReelComposer {
     const { ctx, width: W, height: H } = this;
     const accent = PALETTES[this.project.style][2];
     const p = easeOut(Math.min(1, local / 0.6));
+    if (this.sticker) {
+      this.stickerBeat(shot, local);
+      return;
+    }
     ctx.save();
     ctx.globalAlpha = 0.9 * p;
     const boxW = W * 0.78;
@@ -511,6 +596,71 @@ export class ReelComposer {
     ctx.restore();
   }
 
+  /**
+   * Sticker look, shot without a clip: the beat's points pop in one after another
+   * as numbered sticker cards (the active one orange and wiggling), so the frame
+   * keeps moving for the whole shot instead of showing a still placeholder.
+   */
+  private stickerBeat(shot: Shot, local: number) {
+    const { ctx, width: W, height: H } = this;
+    const items = beatItems(shot);
+    const n = items.length;
+    const per = shot.duration / n;
+    const cur = Math.min(n - 1, Math.floor(local / per));
+    const cardW = W * (this.hasMascot ? 0.7 : 0.8);
+    const cardH = H * 0.082;
+    const gap = H * 0.022;
+    const top = H * (this.reel ? 0.4 : 0.46) - (n * (cardH + gap) - gap) / 2;
+    const x0 = W * 0.08;
+    items.forEach((text, i) => {
+      const since = local - i * per;
+      if (since < 0) return;
+      const pop = Math.min(1, since / 0.35);
+      const s = easeOutBack(pop);
+      const active = i === cur;
+      const wig = active ? Math.sin(local * 5) * 1.2 : 0;
+      const y = top + i * (cardH + gap);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, pop * 1.6) * (active ? 1 : 0.92);
+      ctx.translate(x0 + cardW / 2, y + cardH / 2);
+      ctx.scale(s, s);
+      ctx.translate(-(x0 + cardW / 2), -(y + cardH / 2));
+      stickerCard(ctx, x0, y, cardW, cardH, {
+        rot: (i % 2 ? 1.6 : -1.6) + wig,
+        r: cardH * 0.28,
+        fill: active ? PAPER.orange : PAPER.card,
+        inner: (ix, iy, iw, ih) => {
+          // Number badge.
+          const r = ih * 0.3;
+          const bx = ix + ih * 0.5;
+          const by = iy + ih / 2;
+          ctx.beginPath();
+          ctx.arc(bx, by, r, 0, Math.PI * 2);
+          ctx.fillStyle = active ? PAPER.card : PAPER.ink;
+          ctx.fill();
+          ctx.fillStyle = active ? PAPER.orange : PAPER.card;
+          ctx.font = `900 ${Math.round(r * 1.15)}px ${FONT}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(i + 1), bx, by + r * 0.06);
+          // Text, shrunk to fit.
+          const tx = ix + ih * 0.95;
+          const maxW = iw - (tx - ix) - ih * 0.3;
+          let size = Math.round(ih * 0.42);
+          ctx.font = `900 ${size}px ${FONT}`;
+          while (size > 18 && ctx.measureText(text).width > maxW) {
+            size -= 2;
+            ctx.font = `900 ${size}px ${FONT}`;
+          }
+          ctx.textAlign = "left";
+          ctx.fillStyle = active ? PAPER.card : PAPER.ink;
+          ctx.fillText(text, tx, by + size * 0.04);
+        },
+      });
+      ctx.restore();
+    });
+  }
+
   /** Headline of the beat. `*word*` marks the single emphasised word. */
   private overlayText(shot: Shot, index: number, local: number) {
     if (shot.scene && !shot.videoUrl && !shot.imageUrl) return; // scenes carry their own type
@@ -526,11 +676,15 @@ export class ReelComposer {
       // No explicit emphasis: punch the last word of the hook.
       if (index === 0 && tokens.length) tokens[tokens.length - 1].em = true;
     }
+    if (this.sticker) {
+      this.stickerHeadline(tokens, size, local);
+      return;
+    }
     ctx.save();
     ctx.font = `${game ? "italic 900" : "900"} ${size}px ${FONT}`;
     const lines = layoutTokens(ctx, tokens, W * 0.82);
     const lineH = size * 1.12;
-    const top = H * (this.project.aspect === "16:9" ? 0.16 : 0.2) - ((lines.length - 1) * lineH) / 2;
+    const top = Math.max(H * (this.project.aspect === "16:9" ? 0.16 : 0.2) - ((lines.length - 1) * lineH) / 2, this.reel ? H * 0.12 + size * 0.7 : 0);
     ctx.translate(W / 2, top);
     ctx.scale(scale, scale);
     ctx.lineJoin = "round";
@@ -560,6 +714,75 @@ export class ReelComposer {
     ctx.restore();
   }
 
+  /** Black bold headline on paper; the emphasised word is orange with a marker underline. */
+  private stickerHeadline(tokens: Token[], size: number, local: number) {
+    const { ctx, width: W, height: H } = this;
+    const pop = Math.min(1, local / 0.22);
+    ctx.save();
+    ctx.font = `900 ${size}px ${FONT}`;
+    const lines = layoutTokens(ctx, tokens, W * 0.84);
+    const lineH = size * 1.14;
+    // First line just below the app header in a reel.
+    const top = this.reel ? H * 0.12 + size * 0.75 : H * (this.project.aspect === "16:9" ? 0.13 : 0.15) - ((lines.length - 1) * lineH) / 2;
+    ctx.globalAlpha = pop;
+    ctx.translate(0, (1 - easeOut(pop)) * size * 0.4);
+    ctx.textBaseline = "middle";
+    const ul = Math.max(0, Math.min(1, (local - 0.25) / 0.35));
+    lines.forEach((line, li) => {
+      const y = top + li * lineH;
+      let x = (W - line.width) / 2;
+      for (const tok of line.tokens) {
+        const w = ctx.measureText(tok.text).width;
+        ctx.fillStyle = tok.em ? PAPER.orange : PAPER.ink;
+        ctx.fillText(tok.text, x, y);
+        if (tok.em) underline(ctx, x - size * 0.04, y + size * 0.56, w + size * 0.08, size * 0.11, ul);
+        x += w + ctx.measureText(" ").width;
+      }
+    });
+    ctx.restore();
+  }
+
+  /** Subtitles on white sticker labels; the spoken word turns orange. */
+  private stickerSubtitles(words: WordTiming[], cur: number, local: number) {
+    const { ctx, width: W, height: H } = this;
+    const pivot = Math.min(Math.max(cur, 0), words.length - 1);
+    const start = Math.floor(pivot / 4) * 4;
+    const chunk = words.slice(start, start + 4);
+    const size = Math.round(W * 0.055);
+    ctx.save();
+    ctx.font = `900 ${size}px ${FONT}`;
+    ctx.textBaseline = "middle";
+    const space = ctx.measureText(" ").width;
+    const widths = chunk.map((w) => ctx.measureText(w.w.toUpperCase()).width);
+    const textW = widths.reduce((a, b) => a + b, 0) + space * (chunk.length - 1);
+    const padX = size * 0.5;
+    const fox = this.hasMascot && H > W;
+    const bw = Math.min(W * (fox ? 0.6 : 0.86), textW + padX * 2);
+    const bh = size * 1.6;
+    // With the fox standing bottom-right, the caption moves left next to it.
+    const cxCap = fox ? W * 0.06 + bw / 2 : W / 2;
+    const bx = cxCap - bw / 2;
+    const by = H * (this.project.aspect === "16:9" ? 0.88 : this.reel ? 0.635 : 0.745) - bh / 2;
+    const age = local - (chunk[0]?.start ?? 0);
+    const p = easeOutBack(Math.min(1, Math.max(0, age) / 0.16));
+    ctx.translate(cxCap, by + bh / 2);
+    ctx.scale(0.85 + 0.15 * p, 0.85 + 0.15 * p);
+    ctx.translate(-cxCap, -(by + bh / 2));
+    stickerCard(ctx, bx, by, bw, bh, { rot: (start / 4) % 2 ? 1.2 : -1.2, r: bh * 0.28, line: Math.max(4, W * 0.006), shadow: Math.max(7, W * 0.009) });
+    ctx.translate(cxCap, by + bh / 2);
+    ctx.rotate((((start / 4) % 2 ? 1.2 : -1.2) * Math.PI) / 180);
+    const fit = Math.min(1, (bw - padX * 2) / textW);
+    ctx.scale(fit, fit);
+    let x = -textW / 2;
+    chunk.forEach((w, j) => {
+      const i = start + j;
+      ctx.fillStyle = i === cur ? PAPER.orange : i < cur ? PAPER.ink : "rgba(17,17,17,0.38)";
+      ctx.fillText(w.w.toUpperCase(), x, size * 0.04);
+      x += widths[j] + space;
+    });
+    ctx.restore();
+  }
+
   /** Subtitles synced to the voice word by word. */
   private subtitles(shot: Shot, local: number) {
     if (!shot.voiceover.trim()) return;
@@ -570,8 +793,12 @@ export class ReelComposer {
     let cur = words.findIndex((w) => local >= w.start && local < w.end);
     if (cur < 0) cur = local < words[0].start ? -1 : local >= words[words.length - 1].end ? words.length : words.findIndex((w) => w.start > local) - 1;
     if (cur < 0 && style !== "minimal") return; // nothing said yet
-    // Safe zone: above the platform UI (bottom ~20 %), left of the action buttons.
-    const baseY = H * (style === "minimal" ? 0.8 : this.project.aspect === "16:9" ? 0.8 : 0.68);
+    if (style === "sticker") {
+      this.stickerSubtitles(words, cur, local);
+      return;
+    }
+    // Safe zone: above the platform UI (bottom ~22 %), left of the action buttons.
+    const baseY = H * (this.reel ? (style === "minimal" ? 0.72 : 0.64) : style === "minimal" ? 0.8 : this.project.aspect === "16:9" ? 0.8 : 0.68);
     const maxW = W * 0.78;
     ctx.save();
     ctx.textBaseline = "middle";
@@ -662,7 +889,7 @@ export class ReelComposer {
 
   private progress(t: number) {
     const { ctx, width: W } = this;
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillStyle = this.sticker ? "rgba(17,17,17,0.12)" : "rgba(255,255,255,0.18)";
     ctx.fillRect(0, 0, W, 10);
     ctx.fillStyle = PALETTES[this.project.style][2];
     ctx.fillRect(0, 0, W * Math.min(1, t / Math.max(this.total, 0.01)), 10);
@@ -672,11 +899,11 @@ export class ReelComposer {
     const { ctx, width: W, height: H } = this;
     ctx.save();
     ctx.globalAlpha = 0.75;
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = this.sticker ? PAPER.ink : "#ffffff";
     ctx.font = `700 ${Math.round(W * 0.026)}px ${FONT}`;
     ctx.textAlign = "left";
-    // Bottom-left: clear of the right-hand action buttons.
-    ctx.fillText(this.opts.brandName, 40, H - 44);
+    // Bottom-left, clear of the action buttons; in a reel above the caption.
+    ctx.fillText(this.opts.brandName, this.reel ? W * 0.06 : 40, this.reel ? H * 0.715 : H - 44);
     ctx.restore();
   }
 }
@@ -717,6 +944,27 @@ function layoutTokens(ctx: CanvasRenderingContext2D, tokens: Token[], maxW: numb
 function isKeyWord(w: string) {
   const clean = w.replace(/[^\p{L}\p{N}]/gu, "");
   return /\d/.test(clean) || clean.length >= 8;
+}
+
+/** Points of a beat for the sticker motion graphic: "A · B · C" in the on-screen
+ * text, otherwise up to three short phrases from the voiceover. */
+function beatItems(shot: Shot): string[] {
+  const clean = (x: string) => x.replace(/\*/g, "").trim();
+  const parts = clean(shot.onScreenText || "").split(/\s*[·•|\/]\s*|\s*,\s*/).filter(Boolean);
+  if (parts.length >= 2) {
+    // "Chyba #1 · #2 · #3" → "Chyba #1", "Chyba #2", "Chyba #3"
+    const m = parts[0].match(/^(.*\S)\s+(#?\d+)$/);
+    return parts.slice(0, 5).map((p, i) => (i > 0 && m && /^#?\d+$/.test(p) ? `${m[1]} ${p}` : p));
+  }
+  const phrases = clean(shot.voiceover || "")
+    .split(/[.!?…;:—–]+|,\s+/)
+    .map((p) => {
+      const w = p.trim().split(/\s+/);
+      return w.length > 6 ? `${w.slice(0, 6).join(" ")}…` : w.join(" ");
+    })
+    .filter((p) => p.length > 3);
+  if (phrases.length) return phrases.slice(0, 3);
+  return [clean(shot.onScreenText) || shot.description || "…"];
 }
 
 function easeOut(x: number) {

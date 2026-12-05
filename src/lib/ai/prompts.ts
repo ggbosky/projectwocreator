@@ -120,6 +120,11 @@ Odpověz POUZE JSON polem: [{"title": string, "hook": string, "format": "reel"|"
 }
 
 export const STYLE_GUIDE: Record<VideoStyle, { label: string; prompt: string; desc: string }> = {
+  sticker: {
+    label: "Nálepky / papír",
+    desc: "Krémový papír, karty s tvrdým stínem, liška v rohu",
+    prompt: "flat 2D illustrated motion graphics, warm cream paper background with subtle grain, white UI cards with thick black outlines and hard offset shadows, orange #FF5A1F accents, playful sticker collage, vertical 9:16",
+  },
   ugc: {
     label: "UGC iPhone",
     desc: "Autentické, ruční kamera, jako od kamaráda",

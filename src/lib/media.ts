@@ -2,15 +2,19 @@
  * Stores uploaded or generated media and returns a URL the app can keep:
  *  - Supabase mode → private "media" bucket + long-lived signed URL
  *  - claude.ai Artifact → the artifact's asset store (persists with the page)
- *  - plain demo → in-memory object URL (valid until the tab closes)
+ *  - plain demo → file kept in IndexedDB, object URL recreated after a reload
+ *    (falls back to a session-only URL when IndexedDB is unavailable)
  */
 import { env } from "./env";
+import { localBlobs } from "./localBlobs";
 import { useCapability } from "./runtime";
 import { getSupabase } from "./supabase";
 
 export interface StoredMedia {
   url: string;
   persistent: boolean;
+  /** IndexedDB key of the file in demo mode. */
+  localKey?: string;
 }
 
 export async function storeMedia(file: Blob, name: string): Promise<StoredMedia> {
@@ -34,7 +38,14 @@ export async function storeMedia(file: Blob, name: string): Promise<StoredMedia>
       console.warn("asset upload failed, using session URL", e);
     }
   }
-  return { url: URL.createObjectURL(file), persistent: false };
+  try {
+    const localKey = `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    await localBlobs.put(localKey, file);
+    return { url: URL.createObjectURL(file), persistent: true, localKey };
+  } catch (e) {
+    console.warn("IndexedDB unavailable, using session URL", e);
+    return { url: URL.createObjectURL(file), persistent: false };
+  }
 }
 
 import type { MediaItem, MediaKind } from "./types";
@@ -69,7 +80,7 @@ export function kindOf(mime: string): MediaKind | null {
 export async function toMediaItem(file: Blob, name: string, source: MediaItem["source"], tags: string[] = []): Promise<MediaItem> {
   const kind = kindOf(file.type);
   if (!kind) throw new Error(`Nepodporovaný typ souboru: ${file.type || name}`);
-  const { url, persistent } = await storeMedia(file, name);
+  const { url, persistent, localKey } = await storeMedia(file, name);
   const dims = await probe(url, kind);
-  return { id: uid(), name, kind, url, mime: file.type, size: file.size, ...dims, source, persistent, tags, createdAt: new Date().toISOString() };
+  return { id: uid(), name, kind, url, mime: file.type, size: file.size, ...dims, source, persistent, ...(localKey ? { localKey } : {}), tags, createdAt: new Date().toISOString() };
 }

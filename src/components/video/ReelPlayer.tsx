@@ -1,6 +1,7 @@
 import { Download, Loader2, Pause, Play, RotateCcw, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { MASCOT_HINT, MascotSelect, useMascot } from "@/components/media/MascotPicker";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/misc";
 import { useCapability } from "@/lib/runtime";
@@ -17,6 +18,9 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
   const [exporting, setExporting] = useState<number | null>(null);
   const [progressBar, setProgressBar] = useState(true);
   const [watermark, setWatermark] = useState(true);
+  // Same fox choice as Graphics and the carousel designer.
+  const fox = useMascot();
+  const mascotPoses = fox.poses;
   const [tts, setTts] = useState<Awaited<ReturnType<typeof useCapability<"tts">>>>(null);
 
   useEffect(() => {
@@ -24,10 +28,10 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
   }, []);
 
   // Rebuild whenever anything visual changes; keep the playhead.
-  const key = JSON.stringify([project.shots.map((s) => [s.id, s.duration, s.onScreenText, s.voiceover, s.transition, s.videoUrl, s.imageUrl, s.description]), project.style, project.aspect, project.captionStyle, project.hookText, project.musicUrl, project.voiceoverUrl, progressBar, watermark]);
+  const key = JSON.stringify([project.shots.map((s) => [s.id, s.duration, s.onScreenText, s.voiceover, s.transition, s.videoUrl, s.imageUrl, s.description, s.voiceUrl, s.voiceOffset, s.voiceDuration]), project.style, project.aspect, project.captionStyle, project.hookText, project.musicUrl, project.voiceoverUrl, progressBar, watermark, mascotPoses.join("|")]);
   useEffect(() => {
     if (!canvasRef.current) return;
-    const c = new ReelComposer(canvasRef.current, project, { brandName, showProgress: progressBar, watermark });
+    const c = new ReelComposer(canvasRef.current, project, { brandName, showProgress: progressBar, watermark, mascotUrls: mascotPoses });
     c.onTime = (t) => {
       setTime(t);
       onShotChange?.(c.shotAt(t).index);
@@ -134,7 +138,9 @@ export function ReelPlayer({ project, brandName, onShotChange }: { project: Vide
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} className="accent-[rgb(var(--brand))]" /> Vodoznak
         </label>
+        <MascotSelect state={fox} />
       </div>
+      {!fox.images.length && <p className="max-w-[420px] text-center text-[11px] text-subtle">{MASCOT_HINT}</p>}
 
       <div className="flex flex-wrap justify-center gap-2">
         <Button onClick={exportVideo} loading={exporting !== null} disabled={!project.shots.length}>

@@ -19,9 +19,11 @@ import { toMediaItem } from "@/lib/media";
 import type { CaptionStyle, GeneratedContent, Shot, VideoProject, VideoStyle } from "@/lib/types";
 import { cn, copyToClipboard, uid } from "@/lib/utils";
 import { API_MODELS, EXTERNAL_TOOLS } from "@/lib/video/providers";
+import { DEFAULT_GEMINI_VOICE, geminiSpeak, hasGeminiVoice } from "@/lib/video/geminiVoice";
 import { useData } from "@/store/data";
 
 const CAPTIONS: Record<CaptionStyle, string> = {
+  sticker: "Nálepka (bílý štítek, oranžové slovo)",
   box: "Box (aktivní slovo v rámečku)",
   pop: "Pop (po jednom slově)",
   bold: "Tučné (zvýrazněné slovo)",
@@ -154,6 +156,36 @@ export default function VideoPage() {
     }
   };
 
+  const [voicing, setVoicing] = useState(false);
+  /** Voices every shot with Gemini TTS (Puck) and stretches shots that are shorter than their line. */
+  const voiceWithGemini = async () => {
+    if (!project) return;
+    if (!hasGeminiVoice()) return toast.error("Chybí Gemini klíč", { description: "Vložte ho v Nastavení → Gemini klíč (ukládá se jen v tomto prohlížeči)." });
+    setVoicing(true);
+    const tid = toast.loading("Namlouvám hlasem Puck…");
+    try {
+      const shots: Shot[] = [];
+      for (const [i, s] of project.shots.entries()) {
+        if (!s.voiceover.trim()) {
+          shots.push({ ...s, voiceUrl: undefined, voiceOffset: undefined, voiceDuration: undefined, words: undefined });
+          continue;
+        }
+        toast.loading(`Namlouvám hlasem Puck… ${i + 1}/${project.shots.length}`, { id: tid });
+        const { blob, duration } = await geminiSpeak(s.voiceover, DEFAULT_GEMINI_VOICE);
+        const [item] = await addMedia([await toMediaItem(blob, `hlas-puck-${i + 1}.wav`, "recording", ["voiceover"])]);
+        // Fit the shot to its line (plus a short breath), so re-voicing can also shorten it.
+        const need = Math.ceil((duration + 0.45) * 2) / 2;
+        shots.push({ ...s, voiceUrl: item.url, voiceOffset: 0, voiceDuration: duration, words: undefined, duration: Math.max(3.5, need) });
+      }
+      await update({ shots, voiceoverUrl: undefined });
+      toast.success("Hlas Puck přidán ke všem záběrům", { id: tid });
+    } catch (e) {
+      toast.error((e as Error).message, { id: tid });
+    } finally {
+      setVoicing(false);
+    }
+  };
+
   const total = project?.shots.reduce((a, s) => a + s.duration, 0) ?? 0;
 
   return (
@@ -269,6 +301,9 @@ export default function VideoPage() {
                   <div className="flex flex-wrap items-center gap-2 2xl:justify-end">
                     <AudioButton label={project.musicUrl ? "Vyměnit hudbu" : "Nahrát hudbu"} icon={<Music />} onFile={(f) => uploadAudio("musicUrl", f)} />
                     <AudioButton label={project.voiceoverUrl ? "Vyměnit voiceover" : "Nahrát voiceover"} icon={<Mic />} onFile={(f) => uploadAudio("voiceoverUrl", f)} />
+                    <Button size="sm" variant="outline" onClick={() => void voiceWithGemini()} loading={voicing} title="Google Gemini TTS, hlas Puck (Gemini klíč z Nastavení)">
+                      <Mic /> Namluvit hlasem Puck
+                    </Button>
                   </div>
                 </div>
 
@@ -411,7 +446,7 @@ function NewVideoDialog({
   const [topic, setTopic] = useState("");
   const [contentId, setContentId] = useState("");
   const [trendId, setTrendId] = useState("");
-  const [style, setStyle] = useState<VideoStyle>("ugc");
+  const [style, setStyle] = useState<VideoStyle>("sticker");
   const [seconds, setSeconds] = useState(20);
   const [busy, setBusy] = useState(false);
   const [inlineOutput, setInlineOutput] = useState<GeneratedContent | null>(null);
@@ -444,7 +479,7 @@ function NewVideoDialog({
         contentItemId: source === "content" ? contentId : undefined,
         style,
         aspect: "9:16",
-        captionStyle: style === "game" ? "game" : style === "meme_edit" ? "bold" : "karaoke",
+        captionStyle: style === "sticker" ? "sticker" : style === "game" ? "game" : style === "meme_edit" ? "bold" : "karaoke",
         hookText: plan.hookText,
         music: plan.music,
         shots: toShots(plan.shots),

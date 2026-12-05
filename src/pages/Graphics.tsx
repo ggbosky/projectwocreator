@@ -3,6 +3,7 @@ import { Clapperboard, Download, Film, ImageDown, LibraryBig, Loader2, Palette, 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
+import { BUILTIN_FOX, BUILTIN_FOX_POSES } from "@/components/media/MascotPicker";
 import { SceneEditor } from "@/components/media/SceneEditor";
 import { MediaThumb } from "@/components/media/MediaPicker";
 import { Badge } from "@/components/ui/badge";
@@ -365,7 +366,10 @@ function AiIllustrations() {
   const [styled, setStyled] = useState(() => safeStorage.get("pw-gfx-styled") !== "0");
   const [bg, setBg] = useState<PwBackground>("auto");
   const [mascotSpace, setMascotSpace] = useState(true);
-  const [mascotId, setMascotId] = useState(() => safeStorage.get("pw-gfx-mascot") ?? "");
+  const [mascotId, setMascotId] = useState(() => {
+    const v = safeStorage.get("pw-gfx-mascot");
+    return v && v !== "none" ? v : BUILTIN_FOX;
+  });
   const images = useMemo(() => media.filter((m) => m.kind === "image"), [media]);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
@@ -382,8 +386,8 @@ function AiIllustrations() {
       const text = styled ? projectwoStylePrompt(prompt.trim(), bg, mascotSpace) : prompt.trim();
       const svg = await generateSvg(text, Math.round(W / 2), Math.round(H / 2), brand, styled);
       let png = await svgToPng(svg, W, H);
-      const mascot = styled && mascotSpace ? images.find((m) => m.id === mascotId) : undefined;
-      if (mascot) png = await placeMascot(png, mascot.url);
+      const mascotUrl = !styled || !mascotSpace ? undefined : mascotId === BUILTIN_FOX ? BUILTIN_FOX_POSES[0] : images.find((m) => m.id === mascotId)?.url;
+      if (mascotUrl) png = await placeMascot(png, mascotUrl);
       const item = await toMediaItem(png, `ai-${prompt.trim().slice(0, 30).toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`, "ai_svg", ["ai"]);
       const [saved] = await addMedia([item]);
       setPreview(saved.url);
@@ -450,14 +454,14 @@ function AiIllustrations() {
                   className="h-9 text-xs"
                   aria-label="Maskot"
                 >
-                  <option value="">Lišku vložím ručně</option>
+                  <option value={BUILTIN_FOX}>Vložit lišku Project Two</option>
+                  <option value="manual">Lišku vložím ručně</option>
                   {images.map((m) => (
                     <option key={m.id} value={m.id}>Vložit z knihovny: {m.name}</option>
                   ))}
                 </Select>
               )}
-              {mascotSpace && images.length === 0 && <p className="text-[11px] text-subtle">Nahrajte lišku (PNG s průhledným pozadím) do Knihovny a aplikace ji sama vloží do rohu.</p>}
-            </div>
+                          </div>
           </>
         )}
         <Field label="Formát">

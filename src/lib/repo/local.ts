@@ -2,6 +2,7 @@ import { SEED_BRAND, SEED_CONTENT, SEED_CREATORS, SEED_POSTS } from "@/data/seed
 import { SEED_TRENDS } from "@/data/trends";
 import type { BrandProfile, ContentItem, Creator, MediaItem, Trend, VideoProject, ViralPost } from "@/lib/types";
 import type { Repository, Snapshot } from "./types";
+import { localBlobs } from "@/lib/localBlobs";
 
 const KEY = "pw-creator-data-v1";
 
@@ -59,7 +60,39 @@ export class LocalRepository implements Repository {
     write(this.state);
   }
 
+  private rehydrated = false;
+
+  /**
+   * Files uploaded in demo mode live in IndexedDB; their old blob: URLs died with
+   * the previous tab. Recreate them and rewrite every reference (videos, scenes…).
+   */
+  private async rehydrate() {
+    if (this.rehydrated) return;
+    this.rehydrated = true;
+    const stale = this.state.media.filter((m) => m.localKey);
+    if (!stale.length) return;
+    let json = JSON.stringify(this.state);
+    const gone = new Set<string>();
+    for (const m of stale) {
+      try {
+        const blob = await localBlobs.get(m.localKey!);
+        if (!blob) {
+          gone.add(m.id);
+          continue;
+        }
+        json = json.split(m.url).join(URL.createObjectURL(blob));
+      } catch {
+        gone.add(m.id);
+      }
+    }
+    const next = JSON.parse(json) as Snapshot;
+    next.media = next.media.filter((m) => !gone.has(m.id));
+    this.state = next;
+    write(this.state);
+  }
+
   async loadAll() {
+    await this.rehydrate();
     return structuredClone(this.state);
   }
 
@@ -124,6 +157,8 @@ export class LocalRepository implements Repository {
   }
 
   async deleteMedia(id: string) {
+    const key = this.state.media.find((m) => m.id === id)?.localKey;
+    if (key) void localBlobs.delete(key).catch(() => undefined);
     this.commit({ media: this.state.media.filter((m) => m.id !== id) });
   }
 
