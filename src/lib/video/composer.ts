@@ -497,7 +497,7 @@ export class ReelComposer {
     const poses = urls.map((u) => this.getImage(u)).filter((x): x is HTMLImageElement => Boolean(x));
     // In a reel the fox stays left of the action buttons, smaller and lifted so its face sits above the caption.
     const { width: W, height: H } = this;
-    if (this.reel) drawMascot(this.ctx, poses, W, H, t, local, index, 0.8, W * 0.87, H * 0.035);
+    if (this.reel) drawMascot(this.ctx, poses, W, H, t, local, index, 0.8, W * 0.87, H * 0.065);
     else drawMascot(this.ctx, poses, W, H, t, local, index);
   }
 
