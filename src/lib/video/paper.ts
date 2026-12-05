@@ -211,7 +211,7 @@ export function stamp(ctx: CanvasRenderingContext2D, text: string, x: number, y:
  * "wow" dashes around its head, and cycles through the poses it was given
  * (several PNGs = changing expressions, like a talking sprite).
  */
-export function drawMascot(ctx: CanvasRenderingContext2D, poses: HTMLImageElement[], W: number, H: number, t: number, local: number, shot: number, size = 1, maxRight = W * 0.98) {
+export function drawMascot(ctx: CanvasRenderingContext2D, poses: HTMLImageElement[], W: number, H: number, t: number, local: number, shot: number, size = 1, maxRight = W * 0.98, lift = 0) {
   if (!poses.length) return;
   const img = poses.length > 1 ? poses[(Math.floor(t / 0.65) + shot) % poses.length] : poses[0];
   const ratio = img.naturalWidth / img.naturalHeight;
@@ -227,7 +227,7 @@ export function drawMascot(ctx: CanvasRenderingContext2D, poses: HTMLImageElemen
   const enter = easeBackOut(Math.min(1, t / 0.55));
   const hop = Math.sin(Math.PI * Math.min(1, local / 0.28)) * H * 0.014;
   const breathe = Math.sin(t * 2.4) * h * 0.006;
-  const top = H - h * 0.94;
+  const top = H - h * 0.94 - lift;
   const y = top + (1 - enter) * h + breathe - hop;
   const squash = 1 + 0.035 * Math.sin(Math.PI * Math.min(1, local / 0.18));
   ctx.save();

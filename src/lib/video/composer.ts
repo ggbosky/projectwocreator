@@ -495,9 +495,10 @@ export class ReelComposer {
   private mascot(t: number, local: number, index: number) {
     const urls = this.opts.mascotUrls ?? [];
     const poses = urls.map((u) => this.getImage(u)).filter((x): x is HTMLImageElement => Boolean(x));
-    // In a reel the fox stays left of the action buttons and a bit smaller, its face above the caption.
-    const W = this.width;
-    drawMascot(this.ctx, poses, W, this.height, t, local, index, this.reel ? 0.86 : 1, this.reel ? W * 0.87 : W * 0.98);
+    // In a reel the fox stays left of the action buttons, smaller and lifted so its face sits above the caption.
+    const { width: W, height: H } = this;
+    if (this.reel) drawMascot(this.ctx, poses, W, H, t, local, index, 0.8, W * 0.87, H * 0.035);
+    else drawMascot(this.ctx, poses, W, H, t, local, index);
   }
 
   /** Draws media covering the frame; stills get a slow Ken Burns push. */
