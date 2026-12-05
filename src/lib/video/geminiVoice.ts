@@ -42,15 +42,55 @@ export async function geminiSpeak(text: string, voice = DEFAULT_GEMINI_VOICE): P
     const part = data?.candidates?.[0]?.content?.parts?.find((p: { inlineData?: { data?: string } }) => p.inlineData?.data);
     if (!part) throw new Error("Gemini nevrátil zvuk.");
     const mime: string = part.inlineData.mimeType ?? "";
-    const rate = Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
-    const pcm = Uint8Array.from(atob(part.inlineData.data), (c) => c.charCodeAt(0));
-    return { blob: wav(pcm, rate), duration: pcm.length / 2 / rate };
+    const bytes = Uint8Array.from(atob(part.inlineData.data), (c) => c.charCodeAt(0));
+    // Newer models answer with a whole WAV file, older ones with raw 16-bit PCM.
+    const { pcm, rate } = unwrap(bytes, Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000));
+    clean(pcm, rate);
+    return { blob: wav(pcm, rate), duration: pcm.length / rate };
   }
   throw new Error(`Gemini TTS model není dostupný (${lastErr}).`);
 }
 
+/** Raw PCM as samples; a RIFF/WAV answer is opened at its "data" chunk so the header is never played as sound. */
+function unwrap(bytes: Uint8Array, fallbackRate: number): { pcm: Int16Array; rate: number } {
+  const tag = (o: number) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
+  let start = 0;
+  let end = bytes.length;
+  let rate = fallbackRate;
+  if (bytes.length > 12 && tag(0) === "RIFF" && tag(8) === "WAVE") {
+    const v = new DataView(bytes.buffer);
+    for (let o = 12; o + 8 <= bytes.length; ) {
+      const size = v.getUint32(o + 4, true);
+      if (tag(o) === "fmt ") rate = v.getUint32(o + 12, true);
+      if (tag(o) === "data") {
+        start = o + 8;
+        end = Math.min(bytes.length, start + size);
+        break;
+      }
+      o += 8 + size + (size & 1);
+    }
+  }
+  const pcm = new Int16Array(Math.floor((end - start) / 2));
+  const v = new DataView(bytes.buffer, start);
+  for (let i = 0; i < pcm.length; i++) pcm[i] = v.getInt16(i * 2, true);
+  return { pcm, rate };
+}
+
+/** Headroom (the model sometimes clips at full scale) and short fades, so shot cuts never click. */
+function clean(pcm: Int16Array, rate: number) {
+  let peak = 1;
+  for (const x of pcm) peak = Math.max(peak, Math.abs(x));
+  const gain = Math.min(1, 29000 / peak);
+  const fade = Math.min(Math.round(rate * 0.012), pcm.length >> 2);
+  for (let i = 0; i < pcm.length; i++) {
+    const edge = Math.min(1, i / fade, (pcm.length - 1 - i) / fade);
+    pcm[i] = Math.round(pcm[i] * gain * edge);
+  }
+}
+
 /** 16-bit mono PCM → WAV. */
-function wav(pcm: Uint8Array, rate: number) {
+function wav(samples: Int16Array, rate: number) {
+  const pcm = new Uint8Array(samples.buffer as ArrayBuffer);
   const h = new DataView(new ArrayBuffer(44));
   const str = (o: number, s: string) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
   str(0, "RIFF");
@@ -66,5 +106,5 @@ function wav(pcm: Uint8Array, rate: number) {
   h.setUint16(34, 16, true);
   str(36, "data");
   h.setUint32(40, pcm.length, true);
-  return new Blob([h.buffer, pcm as Uint8Array<ArrayBuffer>], { type: "audio/wav" });
+  return new Blob([h.buffer, pcm], { type: "audio/wav" });
 }

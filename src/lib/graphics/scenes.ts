@@ -73,12 +73,30 @@ function palette(theme: SceneParams["theme"]) {
   return { bg1: "#0b0b0e", bg2: "#1a1a20", fg: "#fafafa", muted: "rgba(250,250,250,0.65)", card: "#18181b" };
 }
 
-/** Draws one frame of a scene. `t` in seconds; pass t = dur for the final still. */
-export function drawScene(ctx: CanvasRenderingContext2D, W: number, H: number, p: SceneParams, t: number, dur: number, img: ImageGetter, brand: string) {
-  const c: Ctx = { ctx, W, H, t, dur, img, brand };
+/** A rectangle the scene's content is laid out in (the background still fills the frame). */
+export interface SceneBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Draws one frame of a scene. `t` in seconds; pass t = dur for the final still.
+ * With `box`, the content is laid out inside it — reels keep it out of the platform UI.
+ */
+export function drawScene(ctx: CanvasRenderingContext2D, W: number, H: number, p: SceneParams, t: number, dur: number, img: ImageGetter, brand: string, box?: SceneBox) {
   const pal = palette(p.theme);
   if (p.theme === "paper" && p.type !== "meme") drawPaper(ctx, W, H, t, p.type.length);
-  else background(c, pal, p.type === "meme");
+  else background({ ctx, W, H, t, dur, img, brand }, pal, p.type === "meme");
+  const c: Ctx = { ctx, W: box?.w ?? W, H: box?.h ?? H, t, dur, img, brand };
+  ctx.save();
+  if (box) ctx.translate(box.x, box.y);
+  sceneContent(c, p, pal);
+  ctx.restore();
+}
+
+function sceneContent(c: Ctx, p: SceneParams, pal: ReturnType<typeof palette>) {
   switch (p.type) {
     case "phone":
       return phone(c, p, pal);

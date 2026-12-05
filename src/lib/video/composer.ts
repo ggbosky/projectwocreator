@@ -419,7 +419,7 @@ export class ReelComposer {
     const sticker = this.sticker;
     if (shot.scene && !shot.videoUrl && !shot.imageUrl) {
       const scene = sticker && shot.scene.type !== "meme" ? { ...shot.scene, theme: "paper" as const } : shot.scene;
-      drawScene(this.ctx, this.width, this.height, scene, local, shot.duration, this.getImage, this.opts.brandName);
+      drawScene(this.ctx, this.width, this.height, scene, local, shot.duration, this.getImage, this.opts.brandName, this.sceneBox);
       return;
     }
     if (sticker) {
@@ -446,6 +446,20 @@ export class ReelComposer {
     this.motionGraphic(shot, index, local);
   }
 
+  /**
+   * Instagram / TikTok safe zone for a 9:16 reel: the app's header covers the top ~12 %,
+   * caption + username + audio the bottom ~22 % and the like/comment/share column
+   * the right ~12 % of the lower half. Everything that matters stays inside.
+   */
+  private get reel() {
+    return this.height / this.width > 1.5;
+  }
+
+  private get sceneBox() {
+    const { width: W, height: H } = this;
+    return this.reel ? { x: W * 0.06, y: H * 0.12, w: W * 0.86, h: H * 0.475 } : undefined;
+  }
+
   private get sticker() {
     return this.project.style === "sticker";
   }
@@ -455,9 +469,9 @@ export class ReelComposer {
     const { ctx, width: W, height: H } = this;
     const portrait = H > W;
     const bw = W * (portrait ? 0.76 : 0.42);
-    const bh = H * (portrait ? 0.37 : 0.55);
+    const bh = H * (portrait ? 0.33 : 0.55);
     const bx = (W - bw) / 2;
-    const by = H * (portrait ? 0.27 : 0.27);
+    const by = H * (portrait ? 0.245 : 0.27);
     const pop = easeOutBack(Math.min(1, local / 0.35));
     ctx.save();
     ctx.translate(W / 2, by + bh / 2);
@@ -481,7 +495,9 @@ export class ReelComposer {
   private mascot(t: number, local: number, index: number) {
     const urls = this.opts.mascotUrls ?? [];
     const poses = urls.map((u) => this.getImage(u)).filter((x): x is HTMLImageElement => Boolean(x));
-    drawMascot(this.ctx, poses, this.width, this.height, t, local, index);
+    // In a reel the fox stays left of the action buttons and a bit smaller, its face above the caption.
+    const W = this.width;
+    drawMascot(this.ctx, poses, W, this.height, t, local, index, this.reel ? 0.86 : 1, this.reel ? W * 0.87 : W * 0.98);
   }
 
   /** Draws media covering the frame; stills get a slow Ken Burns push. */
@@ -593,7 +609,7 @@ export class ReelComposer {
     const cardW = W * (this.hasMascot ? 0.7 : 0.8);
     const cardH = H * 0.082;
     const gap = H * 0.022;
-    const top = H * 0.46 - (n * (cardH + gap) - gap) / 2;
+    const top = H * (this.reel ? 0.4 : 0.46) - (n * (cardH + gap) - gap) / 2;
     const x0 = W * 0.08;
     items.forEach((text, i) => {
       const since = local - i * per;
@@ -667,7 +683,7 @@ export class ReelComposer {
     ctx.font = `${game ? "italic 900" : "900"} ${size}px ${FONT}`;
     const lines = layoutTokens(ctx, tokens, W * 0.82);
     const lineH = size * 1.12;
-    const top = H * (this.project.aspect === "16:9" ? 0.16 : 0.2) - ((lines.length - 1) * lineH) / 2;
+    const top = Math.max(H * (this.project.aspect === "16:9" ? 0.16 : 0.2) - ((lines.length - 1) * lineH) / 2, this.reel ? H * 0.12 + size * 0.7 : 0);
     ctx.translate(W / 2, top);
     ctx.scale(scale, scale);
     ctx.lineJoin = "round";
@@ -705,7 +721,8 @@ export class ReelComposer {
     ctx.font = `900 ${size}px ${FONT}`;
     const lines = layoutTokens(ctx, tokens, W * 0.84);
     const lineH = size * 1.14;
-    const top = H * (this.project.aspect === "16:9" ? 0.13 : 0.15) - ((lines.length - 1) * lineH) / 2;
+    // First line just below the app header in a reel.
+    const top = this.reel ? H * 0.12 + size * 0.75 : H * (this.project.aspect === "16:9" ? 0.13 : 0.15) - ((lines.length - 1) * lineH) / 2;
     ctx.globalAlpha = pop;
     ctx.translate(0, (1 - easeOut(pop)) * size * 0.4);
     ctx.textBaseline = "middle";
@@ -742,9 +759,9 @@ export class ReelComposer {
     const bw = Math.min(W * (fox ? 0.6 : 0.86), textW + padX * 2);
     const bh = size * 1.6;
     // With the fox standing bottom-right, the caption moves left next to it.
-    const cxCap = fox ? W * 0.05 + bw / 2 : W / 2;
+    const cxCap = fox ? W * 0.06 + bw / 2 : W / 2;
     const bx = cxCap - bw / 2;
-    const by = H * (this.project.aspect === "16:9" ? 0.88 : 0.745) - bh / 2;
+    const by = H * (this.project.aspect === "16:9" ? 0.88 : this.reel ? 0.635 : 0.745) - bh / 2;
     const age = local - (chunk[0]?.start ?? 0);
     const p = easeOutBack(Math.min(1, Math.max(0, age) / 0.16));
     ctx.translate(cxCap, by + bh / 2);
@@ -779,8 +796,8 @@ export class ReelComposer {
       this.stickerSubtitles(words, cur, local);
       return;
     }
-    // Safe zone: above the platform UI (bottom ~20 %), left of the action buttons.
-    const baseY = H * (style === "minimal" ? 0.8 : this.project.aspect === "16:9" ? 0.8 : 0.68);
+    // Safe zone: above the platform UI (bottom ~22 %), left of the action buttons.
+    const baseY = H * (this.reel ? (style === "minimal" ? 0.72 : 0.64) : style === "minimal" ? 0.8 : this.project.aspect === "16:9" ? 0.8 : 0.68);
     const maxW = W * 0.78;
     ctx.save();
     ctx.textBaseline = "middle";
@@ -884,8 +901,8 @@ export class ReelComposer {
     ctx.fillStyle = this.sticker ? PAPER.ink : "#ffffff";
     ctx.font = `700 ${Math.round(W * 0.026)}px ${FONT}`;
     ctx.textAlign = "left";
-    // Bottom-left: clear of the right-hand action buttons.
-    ctx.fillText(this.opts.brandName, 40, H - 44);
+    // Bottom-left, clear of the action buttons; in a reel above the caption.
+    ctx.fillText(this.opts.brandName, this.reel ? W * 0.06 : 40, this.reel ? H * 0.715 : H - 44);
     ctx.restore();
   }
 }
